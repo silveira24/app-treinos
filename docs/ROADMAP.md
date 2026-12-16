@@ -145,7 +145,7 @@ Teste manual no celular: pendente (usuário).
 **Implementado:** aba Treinar com "Iniciar treino" (copia a ficha), "+ Treino vazio" (nome), cartão "Treino em andamento — Continuar" e alerta de continuar em vez de iniciar outro; ao abrir o app com treino em andamento, vai direto para `/treino` (uma vez por abertura, `RetomadaProvider`). Tela `src/app/treino.tsx` → `src/features/treino/TelaTreino.tsx`: resumo fixo (próxima série, progresso), séries na ordem de execução (composto alterna A1 → B1 → A2), destaque da próxima, alvo e última carga, reps/carga pré-preenchidos, −/+ (carga em passos de 0,5; campo com teclado decimal e vírgula), marcar/desmarcar salva/apaga na hora; alterar o treino do dia (bloco, exercício, série) com novos métodos transacionais no repo `treinos`; finalizar/descartar com confirmação. Lógica pura em `execucao.ts`/`referencia.ts`/`carga.ts`. `Botao` movido para `src/components/`; corrigida a lista do seletor de exercícios que sumia com o teclado aberto no Android. E2E: roteiros Maestro em `.maestro/` (iniciar, composto, finalizar, fechar e retomar) rodados por `npm run e2e` (`scripts/e2e.sh`: sobe emulador headless e Metro se preciso, `adb reverse`, Maestro no Expo Go, prints em `e2e-artifacts/prints/`, derruba o que subiu; `E2E_KEEP=1` mantém no ar; aceita um roteiro como argumento).
 Teste manual no celular: pendente (usuário).
 
-### Fase 6 — Timer de descanso
+### Fase 6 — Timer de descanso ✅
 - Ao marcar uma série, inicia contagem com o descanso do bloco (num composto, só ao fim da rodada)
 - Mostrar o timer sempre visível; pausar, pular, ±15 s
 - Vibrar ao terminar (com o app aberto)
@@ -155,6 +155,9 @@ Teste manual no celular: pendente (usuário).
 
 **Pronto quando:** o timer dispara sozinho e acerta o tempo mesmo trocando de tela.
 **Aprende:** timers no React, efeitos, APIs do dispositivo (vibração, keep-awake).
+
+**Implementado:** lógica pura em `src/features/treino/timer.ts` (estado parado/rodando/pausado com `terminaEm`; iniciar, pausar guardando o restante, retomar, pular, ±15 s, `restante(agora)`, `terminou(agora)`, mm:ss e `iniciaDescanso`: num composto só ao fim da rodada); `TimerProvider` no layout raiz (o timer sobrevive a troca de tela/aba; agenda o fim pelo horário e vibra com `Vibration` do RN); `TimerDescanso` no resumo fixo da tela do treino (testIDs `timer`, `timer-restante`, `timer-pausar`, `timer-pular`, `timer-mais15`, `timer-menos15`); marcar série dispara com o `descansoSeg` do bloco (desmarcar não); finalizar/descartar para o timer; `useKeepAwake` (`expo-keep-awake`) na tela do treino. Testes com relógio simulado (`timer-test.ts`, `timer-tela-test.tsx`) e roteiro Maestro `.maestro/05-timer.yaml`. Timer não é persistido: fechar o app zera o descanso.
+Teste manual no celular: pendente (usuário).
 
 ### Fase 7 — Histórico
 - Lista de treinos finalizados (data, ficha, duração, volume total)
