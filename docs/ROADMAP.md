@@ -105,12 +105,15 @@ Teste manual no celular: pendente (usuário).
 **Implementado:** interface `Db` em `src/db/types.ts` (expo-sqlite: `src/db/expoDb.ts`; better-sqlite3 para testes: `src/db/testing/betterSqliteDb.ts`); migrações versionadas por `PRAGMA user_version` em `src/db/migrations.ts`; seed de 31 exercícios (uma vez, marcador em `app_meta`) em `src/db/seed.ts`; repositórios `exercicios`/`fichas`/`treinos` em `src/db/repos/`; `DatabaseProvider` + `useRepos()` em `src/db/`, ligado em `src/app/_layout.tsx`; aba Exercícios mostra a contagem. Datas em INTEGER epoch ms (`Date.now()`); ids `INTEGER PRIMARY KEY`. Testes de banco em `src/__tests__/db/`.
 Teste manual no celular: pendente (usuário).
 
-### Fase 3 — Catálogo de exercícios
+### Fase 3 — Catálogo de exercícios ✅
 - Lista agrupada por grupo muscular, com busca
 - Criar, editar e apagar exercício (bloquear apagar se usado em ficha/histórico, ou avisar)
 
 **Pronto quando:** o CRUD de exercícios funciona e persiste após fechar o app.
 **Aprende:** listas performáticas (`FlatList`/`SectionList`), formulários, validação.
+
+**Implementado:** aba Exercícios com `SectionList` agrupada por grupo muscular, busca sem acento/maiúsculas e recarga com `useFocusEffect` (`src/features/exercicios/ListaExercicios.tsx`); formulário modal `src/app/exercicio/[id].tsx` (`novo` cria) com validação, aviso de nome duplicado e apagar bloqueado se em ficha/histórico; lógica pura em `src/features/exercicios/catalogo.ts`. Testes em `src/__tests__/exercicios/`.
+Teste manual no celular: pendente (usuário).
 
 ### Fase 4 — Fichas
 - Aba Treinar lista as fichas; criar, renomear, apagar
