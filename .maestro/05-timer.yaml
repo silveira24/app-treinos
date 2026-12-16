@@ -1,0 +1,60 @@
+# (5) Timer de descanso: marcar uma série dispara o timer sozinho (descanso do
+# bloco = 90 s, padrão da ficha), o tempo diminui, ±15 s, pausar e pular.
+# Num composto, só dispara ao fim da rodada (A1 não, B1 sim).
+appId: host.exp.exponent
+name: Timer de descanso dispara ao marcar série
+---
+- runFlow: comum/iniciar-treino-da-ficha.yaml
+- assertNotVisible:
+    id: "timer"
+- tapOn:
+    id: "marcar-b1-A1"
+- assertVisible:
+    id: "timer"
+- assertVisible:
+    id: "timer-restante"
+    text: "01:[23]\\d"
+- takeScreenshot: 05-timer-disparou
+# O tempo diminui (baseado no horário de término).
+- extendedWaitUntil:
+    visible:
+      id: "timer-restante"
+      text: "01:2[0-4]"
+    timeout: 20000
+- tapOn:
+    id: "timer-mais15"
+- assertVisible:
+    id: "timer-restante"
+    text: "01:3\\d"
+- tapOn:
+    id: "timer-pausar"
+- assertVisible: "Descanso pausado"
+- takeScreenshot: 05-timer-pausado
+- tapOn:
+    id: "timer-pausar"
+- assertVisible: "Descanso"
+- tapOn:
+    id: "timer-pular"
+- assertNotVisible:
+    id: "timer"
+
+# Composto (bloco 2, bi-set): A1 não dispara, B1 dispara.
+- scrollUntilVisible:
+    element:
+      id: "marcar-b2-A1"
+    direction: DOWN
+- tapOn:
+    id: "marcar-b2-A1"
+- assertVisible:
+    id: "feita-b2-A1"
+- assertNotVisible:
+    id: "timer"
+- scrollUntilVisible:
+    element:
+      id: "marcar-b2-B1"
+    direction: DOWN
+- tapOn:
+    id: "marcar-b2-B1"
+- assertVisible:
+    id: "timer"
+- takeScreenshot: 05-timer-composto
