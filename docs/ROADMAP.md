@@ -172,10 +172,19 @@ Teste manual no celular: pendente (usuário).
 
 ### Fase 8 — Uso real e polimento
 - Usar o app em treinos reais por 1–2 semanas
-- Ajustar o que atrapalhar na academia (tamanho de botões, teclado numérico, toques necessários)
-- Estados vazios, confirmações de ações destrutivas, tratamento de erros
+- Ajustar o que atrapalhar na academia (tamanho de botões, teclado numérico, toques necessários) ✅
+- Estados vazios, confirmações de ações destrutivas, tratamento de erros ✅
 
 **Pronto quando:** o app substitui o seu método atual de registrar treinos.
+
+**Implementado (polimento automatizável):** alvos de toque ≥ 48dp em todos os botões (`Botao` com `ALVO_MINIMO`; −/+ de reps/carga e "Marcar" maiores; controles do timer numa linha própria, largura dividida), números da série (24) e do timer (40) maiores, campos numéricos com 48dp, `number-pad`/`decimal-pad` e `selectTextOnFocus`; rolagem automática até a próxima série pendente quando ela sai da tela; `keyboardDismissMode`/`automaticallyAdjustKeyboardInsets` nas telas com campos. Componente `EstadoVazio` (título, dica e ação sugerida) em todas as listas: fichas, ficha sem blocos, treino sem blocos, catálogo vazio/sem resultado (limpar busca), seletor, histórico. Helper único `confirmarDestrutivo()` (`src/lib/confirmar.ts`) em todas as ações destrutivas (agora também remover exercício da ficha). Tratamento de erros: `tentar`/`comErro`/`avisarErro` (`src/lib/erros.ts`: loga e mostra alerta amigável em português, troca erro técnico do SQLite por texto genérico) em todos os handlers; hook `useCarga` (`src/lib/useCarga.ts`) com carregando/erro ("Tentar de novo") nas telas que carregam dados; `DatabaseProvider` sem Suspense, com tela de erro ao abrir o banco e "Tentar de novo"; `ErrorBoundary` na raiz (`src/app/_layout.tsx`). Corrigido: finalizar/descartar com erro voltava para a aba e parava o timer mesmo sem salvar. Testes em `src/__tests__/lib/erros-test.ts`, `src/__tests__/estados-erros-test.tsx` e `src/__tests__/db/database-provider-test.tsx`; suíte E2E 6/6.
+**Pendente (usuário):** usar em treinos reais por 1–2 semanas, teste manual no celular de todas as fases, e ajustes que surgirem do uso.
+
+## Pendências do usuário
+
+- **Testes manuais no celular (Expo Go)** das Fases 1–8: navegar por todas as telas, montar fichas reais, fazer um treino completo (inclusive fechar e retomar), timer, histórico; conferir modo escuro e o tamanho dos botões na academia.
+- **Uso real (Fase 8):** usar o app em treinos reais por 1–2 semanas e anotar o que atrapalhar; só então marcar a Fase 8 como ✅.
+- **Opcional:** `sudo usermod -aG kvm $USER` (e sair/entrar na sessão) para o emulador rodar com aceleração fora da sessão gráfica — ver `~/Android/E2E-SETUP.md`.
 
 ## Depois da v1
 
