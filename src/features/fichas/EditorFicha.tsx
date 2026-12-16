@@ -1,13 +1,18 @@
-import { Stack, useFocusEffect } from "expo-router";
+import { Stack } from "expo-router";
 import { useCallback, useState } from "react";
-import { Alert, ScrollView, StyleSheet } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 
-import { ThemedText } from "@/components/ThemedText";
-import { useRepos, type FichaCompleta } from "@/db";
+import { Botao } from "@/components/Botao";
+import { Carregando } from "@/components/Carregando";
+import { EstadoVazio } from "@/components/EstadoVazio";
+import { TelaErro } from "@/components/TelaErro";
+import { useRepos } from "@/db";
+import { confirmarDestrutivo } from "@/lib/confirmar";
+import { tentar } from "@/lib/erros";
+import { useCarga } from "@/lib/useCarga";
 import { useAppTheme } from "@/theme";
 
 import { BlocoCard, type AcoesBloco } from "./BlocoCard";
-import { Botao } from "@/components/Botao";
 import { SeletorExercicios } from "./SeletorExercicios";
 import { PADRAO_BLOCO } from "./validacao";
 
@@ -24,27 +29,20 @@ const novoExercicio = (exercicioId: number) => ({
 export function EditorFicha({ fichaId }: { fichaId: number }) {
   const { fichas } = useRepos();
   const { colors, spacing } = useAppTheme();
-  // undefined = carregando; null = não existe.
-  const [ficha, setFicha] = useState<FichaCompleta | null | undefined>(undefined);
   const [destino, setDestino] = useState<Destino>(null);
 
-  const recarregar = useCallback(async () => {
-    setFicha(Number.isInteger(fichaId) ? await fichas.buscarCompleta(fichaId) : null);
-  }, [fichas, fichaId]);
-
-  useFocusEffect(
-    useCallback(() => {
-      recarregar();
-    }, [recarregar]),
+  // null = a ficha não existe.
+  const { carga, recarregar, tentarDeNovo } = useCarga(
+    useCallback(
+      () => (Number.isInteger(fichaId) ? fichas.buscarCompleta(fichaId) : Promise.resolve(null)),
+      [fichas, fichaId],
+    ),
   );
+  const ficha = carga.estado === "pronto" ? carga.dados : null;
 
-  /** Roda uma alteração no banco, mostra erro se falhar e recarrega a ficha. */
+  /** Roda uma alteração no banco, avisa se falhar e recarrega a ficha. */
   async function executar(acao: () => Promise<unknown>) {
-    try {
-      await acao();
-    } catch (e) {
-      Alert.alert("Não deu certo", e instanceof Error ? e.message : String(e));
-    }
+    await tentar(acao);
     await recarregar();
   }
 
@@ -52,15 +50,23 @@ export function EditorFicha({ fichaId }: { fichaId: number }) {
     atualizarBloco: (id, p) => executar(() => fichas.atualizarBloco(id, p)),
     moverBloco: (id, d) => executar(() => fichas.moverBloco(id, d)),
     removerBloco: (id) =>
-      Alert.alert("Remover bloco", "Remover este bloco e seus exercícios?", [
-        { text: "Cancelar", style: "cancel" },
-        { text: "Remover", style: "destructive", onPress: () => executar(() => fichas.removerBloco(id)) },
-      ]),
+      confirmarDestrutivo(
+        "Remover bloco?",
+        "Remover este bloco e seus exercícios da ficha?",
+        () => executar(() => fichas.removerBloco(id)),
+        "Remover",
+      ),
     agruparComProximo: (id) => executar(() => fichas.agruparComProximo(id)),
     adicionarExercicio: (blocoId) => setDestino({ tipo: "bloco", blocoId }),
     atualizarExercicio: (id, faixa) => executar(() => fichas.atualizarExercicioDoBloco(id, faixa)),
     moverExercicio: (id, d) => executar(() => fichas.moverExercicioNoBloco(id, d)),
-    removerExercicio: (id) => executar(() => fichas.removerExercicioDoBloco(id)),
+    removerExercicio: (id, nome) =>
+      confirmarDestrutivo(
+        "Remover exercício?",
+        `Remover ${nome} deste bloco da ficha?`,
+        () => executar(() => fichas.removerExercicioDoBloco(id)),
+        "Remover",
+      ),
     desagrupar: (id) => executar(() => fichas.desagruparExercicio(id)),
   };
 
@@ -81,8 +87,17 @@ export function EditorFicha({ fichaId }: { fichaId: number }) {
     });
   }
 
-  if (ficha === undefined) return <ThemedText muted>Carregando…</ThemedText>;
-  if (ficha === null) return <ThemedText muted>Ficha não encontrada.</ThemedText>;
+  if (carga.estado === "carregando") return <Carregando />;
+  if (carga.estado === "erro") {
+    return <TelaErro titulo="Não foi possível abrir a ficha" erro={carga.erro} onTentarDeNovo={tentarDeNovo} />;
+  }
+  if (ficha === null) {
+    return (
+      <View style={{ padding: spacing.md }}>
+        <EstadoVazio titulo="Ficha não encontrada." mensagem="Ela pode ter sido apagada. Volte para a aba Treinar." />
+      </View>
+    );
+  }
 
   return (
     <>
@@ -91,9 +106,15 @@ export function EditorFicha({ fichaId }: { fichaId: number }) {
         style={{ backgroundColor: colors.background }}
         contentContainerStyle={[styles.conteudo, { padding: spacing.md, gap: spacing.md }]}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets
       >
         {ficha.blocos.length === 0 && (
-          <ThemedText muted>Ficha vazia. Adicione o primeiro bloco de exercícios.</ThemedText>
+          <EstadoVazio
+            testID="ficha-vazia"
+            titulo="Ficha vazia"
+            mensagem="Adicione o primeiro bloco com “+ Adicionar bloco”. Escolha 2 ou mais exercícios no mesmo bloco para montar um bi-set ou tri-set."
+          />
         )}
         {ficha.blocos.map((b, i) => (
           <BlocoCard

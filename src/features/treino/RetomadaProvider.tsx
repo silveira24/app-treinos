@@ -27,8 +27,12 @@ export function useRetomarAoAbrir() {
     // Sem cancelamento no cleanup: no modo estrito o efeito roda duas vezes e a
     // segunda já encontra a ref = true; a primeira precisa concluir.
     verificadoRef.current = true;
-    treinos.buscarEmAndamento().then((t) => {
-      if (t) router.push("/treino");
-    });
+    treinos
+      .buscarEmAndamento()
+      .then((t) => {
+        if (t) router.push("/treino");
+      })
+      // Falhar aqui só significa não retomar sozinho: a aba Treinar mostra o erro ao carregar.
+      .catch((e) => console.error("[app-treinos] Erro ao verificar treino em andamento:", e));
   }, [verificadoRef, treinos]);
 }

@@ -2,9 +2,13 @@ import { router, Stack } from "expo-router";
 import { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 
+import { Carregando } from "@/components/Carregando";
+import { TelaErro } from "@/components/TelaErro";
 import { ThemedText } from "@/components/ThemedText";
 import { useRepos } from "@/db";
 import { GRUPOS_MUSCULARES } from "@/db/seed";
+import { confirmarDestrutivo } from "@/lib/confirmar";
+import { tentar } from "@/lib/erros";
 import { useAppTheme } from "@/theme";
 
 import { mensagemErroAoSalvar, validarExercicio } from "./catalogo";
@@ -14,7 +18,7 @@ type Props = {
   id: number | null;
 };
 
-type Estado = "carregando" | "pronto" | "nao-encontrado";
+type Estado = "carregando" | "pronto" | "nao-encontrado" | { erro: unknown };
 
 /** Formulário de criar/editar exercício, com o botão de apagar na edição. */
 export function FormularioExercicio({ id }: Props) {
@@ -25,31 +29,52 @@ export function FormularioExercicio({ id }: Props) {
   const [grupoMuscular, setGrupoMuscular] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  // Incrementa para tentar carregar de novo depois de um erro.
+  const [tentativa, setTentativa] = useState(0);
 
   useEffect(() => {
     if (id === null) return;
     let ativo = true;
-    exercicios.buscarPorId(id).then((e) => {
-      if (!ativo) return;
-      if (!e) return setEstado("nao-encontrado");
-      setNome(e.nome);
-      setGrupoMuscular(e.grupoMuscular);
-      setEstado("pronto");
-    });
+    exercicios
+      .buscarPorId(id)
+      .then((e) => {
+        if (!ativo) return;
+        if (!e) return setEstado("nao-encontrado");
+        setNome(e.nome);
+        setGrupoMuscular(e.grupoMuscular);
+        setEstado("pronto");
+      })
+      .catch((erro) => {
+        console.error("[app-treinos] Erro ao carregar exercício:", erro);
+        if (ativo) setEstado({ erro });
+      });
     return () => {
       ativo = false;
     };
-  }, [exercicios, id]);
+  }, [exercicios, id, tentativa]);
 
   const titulo = id === null ? "Novo exercício" : "Editar exercício";
 
+  if (typeof estado === "object") {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.background }}>
+        <Stack.Screen options={{ title: titulo }} />
+        <TelaErro
+          titulo="Não foi possível abrir o exercício"
+          erro={estado.erro}
+          onTentarDeNovo={() => {
+            setEstado("carregando");
+            setTentativa((n) => n + 1);
+          }}
+        />
+      </View>
+    );
+  }
   if (estado !== "pronto") {
     return (
       <View style={{ padding: spacing.md }}>
         <Stack.Screen options={{ title: titulo }} />
-        <ThemedText muted>
-          {estado === "carregando" ? "Carregando…" : "Exercício não encontrado."}
-        </ThemedText>
+        {estado === "carregando" ? <Carregando /> : <ThemedText muted>Exercício não encontrado.</ThemedText>}
       </View>
     );
   }
@@ -75,28 +100,19 @@ export function FormularioExercicio({ id }: Props) {
 
   async function apagar() {
     if (id === null) return;
-    if (await exercicios.estaEmUso(id)) {
+    const uso = await tentar(() => exercicios.estaEmUso(id));
+    if (!uso.ok) return;
+    if (uso.valor) {
       Alert.alert(
         "Não é possível apagar",
         `"${nome.trim()}" está em uma ficha ou no histórico de treinos. Remova-o das fichas antes de apagar; exercícios do histórico não podem ser apagados.`,
       );
       return;
     }
-    Alert.alert("Apagar exercício?", `"${nome.trim()}" será removido do catálogo.`, [
-      { text: "Cancelar", style: "cancel" },
-      {
-        text: "Apagar",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await exercicios.apagar(id);
-            router.back();
-          } catch {
-            setErro("Não foi possível apagar o exercício.");
-          }
-        },
-      },
-    ]);
+    confirmarDestrutivo("Apagar exercício?", `"${nome.trim()}" será removido do catálogo.`, async () => {
+      await exercicios.apagar(id);
+      router.back();
+    });
   }
 
   return (
@@ -129,7 +145,7 @@ export function FormularioExercicio({ id }: Props) {
               borderWidth: StyleSheet.hairlineWidth,
               borderRadius: radius.md,
               paddingHorizontal: spacing.md,
-              paddingVertical: spacing.sm,
+              minHeight: 48,
             },
           ]}
         />
@@ -155,7 +171,8 @@ export function FormularioExercicio({ id }: Props) {
                   borderWidth: 1,
                   borderRadius: radius.md,
                   paddingHorizontal: spacing.md,
-                  paddingVertical: spacing.sm,
+                  minHeight: 48,
+                  justifyContent: "center",
                 }}
               >
                 <ThemedText style={{ color: ativo ? colors.onPrimary : colors.text }}>{g}</ThemedText>

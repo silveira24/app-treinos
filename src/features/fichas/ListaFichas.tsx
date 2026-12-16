@@ -1,13 +1,19 @@
-import { router, useFocusEffect } from "expo-router";
+import { router } from "expo-router";
 import { useCallback, useState } from "react";
 import { Alert, FlatList, Pressable, StyleSheet, View } from "react-native";
 
+import { Botao } from "@/components/Botao";
+import { Carregando } from "@/components/Carregando";
+import { EstadoVazio } from "@/components/EstadoVazio";
+import { TelaErro } from "@/components/TelaErro";
 import { ThemedText } from "@/components/ThemedText";
-import { useRepos, type Ficha, type Treino } from "@/db";
+import { useRepos, type Ficha } from "@/db";
 import { BannerTreino } from "@/features/treino/BannerTreino";
+import { confirmarDestrutivo } from "@/lib/confirmar";
+import { tentar } from "@/lib/erros";
+import { useCarga } from "@/lib/useCarga";
 import { useAppTheme } from "@/theme";
 
-import { Botao } from "@/components/Botao";
 import { NomeFichaModal } from "./NomeFichaModal";
 
 type Dialogo = { tipo: "criar" } | { tipo: "renomear"; ficha: Ficha } | { tipo: "treinoVazio" } | null;
@@ -19,28 +25,20 @@ type Dialogo = { tipo: "criar" } | { tipo: "renomear"; ficha: Ficha } | { tipo: 
 export function ListaFichas() {
   const { fichas, treinos } = useRepos();
   const { colors, spacing, radius } = useAppTheme();
-  const [lista, setLista] = useState<Ficha[] | null>(null);
-  const [emAndamento, setEmAndamento] = useState<Treino | null>(null);
   const [dialogo, setDialogo] = useState<Dialogo>(null);
 
-  const recarregar = useCallback(async () => {
-    setLista(await fichas.listar());
-    setEmAndamento(await treinos.buscarEmAndamento());
-  }, [fichas, treinos]);
-
   // Recarrega ao voltar para a aba (ex.: depois de editar uma ficha).
-  useFocusEffect(
-    useCallback(() => {
-      recarregar();
-    }, [recarregar]),
+  const { carga, recarregar, tentarDeNovo } = useCarga(
+    useCallback(async () => {
+      const lista = await fichas.listar();
+      const emAndamento = await treinos.buscarEmAndamento();
+      return { lista, emAndamento };
+    }, [fichas, treinos]),
   );
 
+  /** Roda uma alteração no banco, avisa se falhar e recarrega a lista. */
   async function executar(acao: () => Promise<unknown>) {
-    try {
-      await acao();
-    } catch (e) {
-      Alert.alert("Não deu certo", e instanceof Error ? e.message : String(e));
-    }
+    await tentar(acao);
     await recarregar();
   }
 
@@ -68,7 +66,9 @@ export function ListaFichas() {
    * em vez de iniciar outro. Retorna `true` se pode iniciar.
    */
   async function podeIniciar(): Promise<boolean> {
-    const atual = await treinos.buscarEmAndamento();
+    const r = await tentar(() => treinos.buscarEmAndamento());
+    if (!r.ok) return false;
+    const atual = r.valor;
     if (!atual) return true;
     Alert.alert(
       "Treino em andamento",
@@ -94,11 +94,20 @@ export function ListaFichas() {
   }
 
   function confirmarApagar(ficha: Ficha) {
-    Alert.alert("Apagar ficha", `Apagar "${ficha.nome}"? Os treinos já feitos continuam no histórico.`, [
-      { text: "Cancelar", style: "cancel" },
-      { text: "Apagar", style: "destructive", onPress: () => executar(() => fichas.apagar(ficha.id)) },
-    ]);
+    confirmarDestrutivo(
+      "Apagar ficha?",
+      `Apagar "${ficha.nome}"? Os treinos já feitos continuam no histórico.`,
+      () => executar(() => fichas.apagar(ficha.id)),
+    );
   }
+
+  if (carga.estado === "carregando") return <Carregando />;
+  if (carga.estado === "erro") {
+    return (
+      <TelaErro titulo="Não foi possível carregar as fichas" erro={carga.erro} onTentarDeNovo={tentarDeNovo} />
+    );
+  }
+  const { lista, emAndamento } = carga.dados;
 
   return (
     <View style={[styles.flex, { gap: spacing.md }]}>
@@ -116,16 +125,22 @@ export function ListaFichas() {
           <Botao testID="treino-vazio" label="+ Treino vazio" onPress={iniciarVazio} />
         </View>
       </View>
-      {lista === null ? (
-        <ThemedText muted>Carregando…</ThemedText>
-      ) : (
-        <FlatList
+      <FlatList
           style={styles.flex}
           data={lista}
           keyExtractor={(f) => String(f.id)}
           contentContainerStyle={{ gap: spacing.sm }}
           ListEmptyComponent={
-            <ThemedText muted>Nenhuma ficha ainda. Crie a primeira com “Nova ficha”.</ThemedText>
+            <EstadoVazio
+              testID="fichas-vazio"
+              titulo="Nenhuma ficha ainda"
+              mensagem="Monte uma ficha com os exercícios do seu treino para iniciar com um toque na academia. Para treinar sem ficha, use “+ Treino vazio”."
+              acao={{
+                label: "Criar minha primeira ficha",
+                testID: "vazio-criar-ficha",
+                onPress: () => setDialogo({ tipo: "criar" }),
+              }}
+            />
           }
           renderItem={({ item }) => (
             <View
@@ -175,7 +190,6 @@ export function ListaFichas() {
             </View>
           )}
         />
-      )}
       {dialogo && dialogo.tipo !== "treinoVazio" && (
         <NomeFichaModal
           titulo={dialogo.tipo === "criar" ? "Nova ficha" : "Renomear ficha"}

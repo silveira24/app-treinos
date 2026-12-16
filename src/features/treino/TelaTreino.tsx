@@ -1,9 +1,19 @@
 import { useKeepAwake } from "expo-keep-awake";
-import { router, Stack, useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
-import { Alert, ScrollView, StyleSheet, View } from "react-native";
+import { router, Stack } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Alert,
+  ScrollView,
+  StyleSheet,
+  View,
+  type HostInstance,
+  type ScrollViewInstance,
+} from "react-native";
 
 import { Botao } from "@/components/Botao";
+import { Carregando } from "@/components/Carregando";
+import { EstadoVazio } from "@/components/EstadoVazio";
+import { TelaErro } from "@/components/TelaErro";
 import { ThemedText } from "@/components/ThemedText";
 import {
   useRepos,
@@ -14,6 +24,9 @@ import {
 } from "@/db";
 import { SeletorExercicios } from "@/features/fichas/SeletorExercicios";
 import { PADRAO_BLOCO } from "@/features/fichas/validacao";
+import { confirmarDestrutivo } from "@/lib/confirmar";
+import { tentar } from "@/lib/erros";
+import { useCarga } from "@/lib/useCarga";
 import { useAppTheme } from "@/theme";
 
 import { BlocoTreino, type AcoesBlocoTreino } from "./BlocoTreino";
@@ -60,50 +73,82 @@ export function TelaTreino() {
   const { treinos } = useRepos();
   const timer = useTimer();
   const { colors, spacing } = useAppTheme();
-  // undefined = carregando; null = nenhum treino em andamento.
-  const [treino, setTreino] = useState<TreinoCompleto | null | undefined>(undefined);
-  const [ultimas, setUltimas] = useState<ReadonlyMap<number, UltimaCarga | null>>(new Map());
   const [rascunhos, setRascunhos] = useState<Record<string, Rascunho>>({});
   const [destino, setDestino] = useState<Destino>(null);
   const [ocupado, setOcupado] = useState(false);
   // A última carga vem de treinos finalizados: não muda durante o treino, então guardamos.
   const cacheUltimas = useRef(new Map<number, UltimaCarga | null>());
 
-  const recarregar = useCallback(async () => {
-    const t = await treinos.buscarEmAndamento();
-    const completo = t ? await treinos.buscarCompleto(t.id) : null;
-    if (completo) {
-      const ids = new Set(completo.blocos.flatMap((b) => b.exercicios.map((e) => e.exercicioId)));
-      for (const id of ids) {
-        if (!cacheUltimas.current.has(id)) cacheUltimas.current.set(id, await treinos.ultimaCarga(id));
-      }
-      setUltimas(new Map(cacheUltimas.current));
-    }
-    setTreino(completo);
-  }, [treinos]);
+  // Rolagem automática até a próxima série pendente (se ela estiver fora da tela).
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const conteudoRef = useRef<HostInstance>(null);
+  const proximaRef = useRef<HostInstance>(null);
+  const rolagem = useRef({ y: 0, altura: 0 });
 
-  useFocusEffect(
-    useCallback(() => {
-      recarregar();
-    }, [recarregar]),
+  // null em `treino` = nenhum treino em andamento.
+  const { carga, recarregar, tentarDeNovo } = useCarga(
+    useCallback(async () => {
+      const t = await treinos.buscarEmAndamento();
+      const treino = t ? await treinos.buscarCompleto(t.id) : null;
+      if (treino) {
+        const ids = new Set(treino.blocos.flatMap((b) => b.exercicios.map((e) => e.exercicioId)));
+        for (const id of ids) {
+          if (!cacheUltimas.current.has(id)) cacheUltimas.current.set(id, await treinos.ultimaCarga(id));
+        }
+      }
+      const ultimas: ReadonlyMap<number, UltimaCarga | null> = new Map(cacheUltimas.current);
+      return { treino, ultimas };
+    }, [treinos]),
   );
 
-  /** Roda uma alteração no banco, mostra erro se falhar e recarrega o treino. */
-  async function executar(acao: () => Promise<unknown>) {
+  const treino = carga.estado === "pronto" ? carga.dados.treino : null;
+  const feitas = treino ? seriesFeitas(treino) : new Set<string>();
+  const proxima = treino ? proximaPendente(treino.blocos, feitas) : null;
+  const chaveProxima = proxima ? chaveSerie(proxima.treinoBlocoExercicioId, proxima.numero) : null;
+
+  useEffect(() => {
+    if (!chaveProxima) return;
+    // Espera o layout da nova lista antes de medir.
+    const id = setTimeout(() => {
+      const alvo = proximaRef.current;
+      const conteudo = conteudoRef.current;
+      const { y: topo, altura } = rolagem.current;
+      if (!alvo || !conteudo || altura === 0) return;
+      try {
+        alvo.measureLayout(conteudo, (_x, y, _w, h) => {
+          if (y >= topo && y + h <= topo + altura) return; // já está visível: não mexe
+          scrollRef.current?.scrollTo({ y: Math.max(0, y - 16), animated: true });
+        });
+      } catch {
+        // Medição indisponível (ex.: testes): sem rolagem automática.
+      }
+    }, 150);
+    return () => clearTimeout(id);
+  }, [chaveProxima]);
+
+  /**
+   * Roda uma alteração no banco, avisa se falhar e recarrega o treino.
+   * Retorna `true` se a alteração deu certo.
+   */
+  async function executar(acao: () => Promise<unknown>): Promise<boolean> {
     setOcupado(true);
-    try {
-      await acao();
-    } catch (e) {
-      Alert.alert("Não deu certo", e instanceof Error ? e.message : String(e));
-    }
+    const r = await tentar(acao);
     await recarregar();
     setOcupado(false);
+    return r.ok;
   }
 
-  if (treino === undefined) {
+  if (carga.estado === "carregando") {
     return (
-      <View style={[styles.flex, { backgroundColor: colors.background, padding: spacing.md }]}>
-        <ThemedText muted>Carregando…</ThemedText>
+      <View style={[styles.flex, { backgroundColor: colors.background }]}>
+        <Carregando />
+      </View>
+    );
+  }
+  if (carga.estado === "erro") {
+    return (
+      <View style={[styles.flex, { backgroundColor: colors.background }]}>
+        <TelaErro titulo="Não foi possível abrir o treino" erro={carga.erro} onTentarDeNovo={tentarDeNovo} />
       </View>
     );
   }
@@ -112,15 +157,17 @@ export function TelaTreino() {
       <View
         style={[styles.flex, { backgroundColor: colors.background, padding: spacing.md, gap: spacing.md }]}
       >
-        <ThemedText muted>Nenhum treino em andamento.</ThemedText>
-        <Botao label="Voltar" onPress={voltar} />
+        <EstadoVazio
+          titulo="Nenhum treino em andamento."
+          mensagem="Inicie um treino a partir de uma ficha (ou um treino vazio) na aba Treinar."
+          acao={{ label: "Voltar", onPress: voltar }}
+        />
       </View>
     );
   }
 
   const t = treino;
-  const feitas = seriesFeitas(t);
-  const proxima = proximaPendente(t.blocos, feitas);
+  const ultimas = carga.dados.ultimas;
   const prog = progresso(t.blocos, feitas);
 
   /** Valores mostrados numa série ainda não feita: o rascunho, ou a referência. */
@@ -197,26 +244,32 @@ export function TelaTreino() {
     removerSerie: (b) => {
       const perde = b.exercicios.some((e) => e.series.some((s) => s.numero === b.series));
       const remover = () => executar(() => treinos.removerSerie(b.id));
-      if (!perde) return remover();
-      Alert.alert("Remover série", "A última série já foi registrada. Remover mesmo assim?", [
-        { text: "Cancelar", style: "cancel" },
-        { text: "Remover", style: "destructive", onPress: remover },
-      ]);
+      if (!perde) return void remover();
+      confirmarDestrutivo(
+        "Remover série?",
+        "A última série já foi registrada e o registro será apagado. Remover mesmo assim?",
+        remover,
+        "Remover",
+      );
     },
     adicionarExercicio: (b) => setDestino({ tipo: "bloco", blocoId: b.id }),
     removerExercicio: (e) => {
       const remover = () => executar(() => treinos.removerExercicioDoBloco(e.id));
-      if (e.series.length === 0) return remover();
-      Alert.alert("Remover exercício", `Remover ${e.exercicioNome} e as séries registradas dele?`, [
-        { text: "Cancelar", style: "cancel" },
-        { text: "Remover", style: "destructive", onPress: remover },
-      ]);
+      if (e.series.length === 0) return void remover();
+      confirmarDestrutivo(
+        "Remover exercício?",
+        `Remover ${e.exercicioNome} e as séries registradas dele? A ficha não muda.`,
+        remover,
+        "Remover",
+      );
     },
     removerBloco: (b) =>
-      Alert.alert("Remover bloco", "Remover este bloco do treino de hoje? A ficha não muda.", [
-        { text: "Cancelar", style: "cancel" },
-        { text: "Remover", style: "destructive", onPress: () => executar(() => treinos.removerBloco(b.id)) },
-      ]),
+      confirmarDestrutivo(
+        "Remover bloco?",
+        "Remover este bloco do treino de hoje? As séries registradas nele serão apagadas. A ficha não muda.",
+        () => executar(() => treinos.removerBloco(b.id)),
+        "Remover",
+      ),
   };
 
   async function adicionarEscolhidos(ids: number[]) {
@@ -247,7 +300,8 @@ export function TelaTreino() {
       {
         text: "Finalizar",
         onPress: async () => {
-          await executar(() => treinos.finalizar(t.id));
+          // Se der erro, fica na tela (o treino continua em andamento).
+          if (!(await executar(() => treinos.finalizar(t.id)))) return;
           timer.pular();
           voltar();
         },
@@ -256,18 +310,16 @@ export function TelaTreino() {
   }
 
   function confirmarDescartar() {
-    Alert.alert("Descartar treino?", "O treino e as séries registradas serão apagados.", [
-      { text: "Cancelar", style: "cancel" },
-      {
-        text: "Descartar",
-        style: "destructive",
-        onPress: async () => {
-          await executar(() => treinos.apagar(t.id));
-          timer.pular();
-          voltar();
-        },
+    confirmarDestrutivo(
+      "Descartar treino?",
+      "O treino e as séries registradas serão apagados. Isso não pode ser desfeito.",
+      async () => {
+        if (!(await executar(() => treinos.apagar(t.id)))) return;
+        timer.pular();
+        voltar();
       },
-    ]);
+      "Descartar",
+    );
   }
 
   return (
@@ -294,44 +346,61 @@ export function TelaTreino() {
           </ThemedText>
         </View>
         <ScrollView
+          ref={scrollRef}
           style={styles.flex}
-          contentContainerStyle={[styles.conteudo, { padding: spacing.md, gap: spacing.md }]}
+          contentContainerStyle={[styles.conteudo, { padding: spacing.md }]}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          automaticallyAdjustKeyboardInsets
+          scrollEventThrottle={100}
+          onScroll={(e) => {
+            rolagem.current.y = e.nativeEvent.contentOffset.y;
+          }}
+          onLayout={(e) => {
+            rolagem.current.altura = e.nativeEvent.layout.height;
+          }}
         >
-          {t.blocos.length === 0 && (
-            <ThemedText muted>Treino sem exercícios. Adicione o primeiro bloco.</ThemedText>
-          )}
-          {t.blocos.map((b: TreinoBloco, i) => (
-            <BlocoTreino
-              key={b.id}
-              bloco={b}
-              indice={i}
-              proxima={proxima}
-              ultimas={ultimas}
-              ocupado={ocupado}
-              acoes={acoes}
-            />
-          ))}
+          <View ref={conteudoRef} style={{ gap: spacing.md }}>
+            {t.blocos.length === 0 && (
+              <EstadoVazio
+                testID="treino-sem-blocos"
+                titulo="Treino sem exercícios"
+                mensagem="Adicione o primeiro bloco com “+ Adicionar bloco” logo abaixo."
+              />
+            )}
+            {t.blocos.map((b: TreinoBloco, i) => (
+              <BlocoTreino
+                key={b.id}
+                bloco={b}
+                indice={i}
+                proxima={proxima}
+                ultimas={ultimas}
+                ocupado={ocupado}
+                acoes={acoes}
+                alvoProxima={proximaRef}
+              />
+            ))}
 
-          <Botao
-            testID="adicionar-bloco"
-            label="+ Adicionar bloco"
-            onPress={() => setDestino({ tipo: "novoBloco" })}
-          />
-          <Botao
-            testID="finalizar-treino"
-            label="Finalizar treino"
-            variante="primario"
-            disabled={ocupado}
-            onPress={confirmarFinalizar}
-          />
-          <Botao
-            testID="descartar-treino"
-            label="Descartar treino"
-            variante="perigo"
-            disabled={ocupado}
-            onPress={confirmarDescartar}
-          />
+            <Botao
+              testID="adicionar-bloco"
+              label="+ Adicionar bloco"
+              onPress={() => setDestino({ tipo: "novoBloco" })}
+            />
+            <Botao
+              testID="finalizar-treino"
+              label="Finalizar treino"
+              variante="primario"
+              disabled={ocupado}
+              onPress={confirmarFinalizar}
+            />
+            <Botao
+              testID="descartar-treino"
+              label="Descartar treino"
+              variante="perigo"
+              disabled={ocupado}
+              onPress={confirmarDescartar}
+            />
+          </View>
         </ScrollView>
       </View>
       {destino && (

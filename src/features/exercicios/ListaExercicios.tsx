@@ -1,10 +1,14 @@
-import { Link, useFocusEffect } from "expo-router";
+import { Link, router } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, SectionList, StyleSheet, TextInput, View } from "react-native";
 
+import { Carregando } from "@/components/Carregando";
+import { EstadoVazio } from "@/components/EstadoVazio";
 import { LinkButton } from "@/components/LinkButton";
+import { TelaErro } from "@/components/TelaErro";
 import { ThemedText } from "@/components/ThemedText";
-import { useRepos, type Exercicio } from "@/db";
+import { useRepos } from "@/db";
+import { useCarga } from "@/lib/useCarga";
 import { useAppTheme } from "@/theme";
 
 import { secoesDoCatalogo } from "./catalogo";
@@ -14,25 +18,23 @@ import { textoContagem } from "./ContagemExercicios";
 export function ListaExercicios() {
   const { exercicios } = useRepos();
   const { colors, spacing, radius, typography } = useAppTheme();
-  const [lista, setLista] = useState<Exercicio[] | null>(null);
   const [busca, setBusca] = useState("");
 
-  // useFocusEffect roda ao abrir a aba e ao voltar para ela (ex.: depois de salvar no formulário).
-  useFocusEffect(
-    useCallback(() => {
-      let ativo = true;
-      exercicios.listar().then((l) => {
-        if (ativo) setLista(l);
-      });
-      return () => {
-        ativo = false;
-      };
-    }, [exercicios]),
+  // Recarrega ao abrir a aba e ao voltar para ela (ex.: depois de salvar no formulário).
+  const { carga, tentarDeNovo } = useCarga(
+    useCallback(() => exercicios.listar(), [exercicios]),
   );
+  const lista = carga.estado === "pronto" ? carga.dados : null;
 
   const secoes = useMemo(() => secoesDoCatalogo(lista ?? [], busca), [lista, busca]);
 
-  if (lista === null) return <ThemedText muted>Carregando…</ThemedText>;
+  if (carga.estado === "carregando") return <Carregando />;
+  if (carga.estado === "erro") {
+    return (
+      <TelaErro titulo="Não foi possível carregar o catálogo" erro={carga.erro} onTentarDeNovo={tentarDeNovo} />
+    );
+  }
+  if (lista === null) return null;
 
   return (
     <View style={[styles.flex, { gap: spacing.sm }]}>
@@ -54,7 +56,7 @@ export function ListaExercicios() {
             borderWidth: StyleSheet.hairlineWidth,
             borderRadius: radius.md,
             paddingHorizontal: spacing.md,
-            paddingVertical: spacing.sm,
+            minHeight: 48,
           },
         ]}
       />
@@ -88,9 +90,21 @@ export function ListaExercicios() {
           </Link>
         )}
         ListEmptyComponent={
-          <ThemedText muted style={{ paddingVertical: spacing.md }}>
-            {busca.trim() ? "Nenhum exercício encontrado." : "Nenhum exercício cadastrado."}
-          </ThemedText>
+          busca.trim() ? (
+            <EstadoVazio
+              testID="catalogo-sem-resultado"
+              titulo="Nenhum exercício encontrado."
+              mensagem={`Nada corresponde a “${busca.trim()}”. Confira a grafia, busque pelo grupo muscular ou cadastre em “Novo exercício”.`}
+              acao={{ label: "Limpar busca", testID: "limpar-busca", onPress: () => setBusca("") }}
+            />
+          ) : (
+            <EstadoVazio
+              testID="catalogo-vazio"
+              titulo="Nenhum exercício cadastrado."
+              mensagem="Cadastre os exercícios que você faz para montar suas fichas."
+              acao={{ label: "Cadastrar exercício", onPress: () => router.push("/exercicio/novo") }}
+            />
+          )
         }
       />
     </View>

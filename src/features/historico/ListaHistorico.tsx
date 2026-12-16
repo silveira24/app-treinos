@@ -1,9 +1,13 @@
-import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
-import { FlatList, Pressable, StyleSheet, View } from "react-native";
+import { router } from "expo-router";
+import { useCallback } from "react";
+import { FlatList, Pressable, StyleSheet } from "react-native";
 
+import { Carregando } from "@/components/Carregando";
+import { EstadoVazio } from "@/components/EstadoVazio";
+import { TelaErro } from "@/components/TelaErro";
 import { ThemedText } from "@/components/ThemedText";
-import { useRepos, type ItemHistorico } from "@/db";
+import { useRepos } from "@/db";
+import { useCarga } from "@/lib/useCarga";
 import { useAppTheme } from "@/theme";
 
 import { formatarDataHora, formatarDuracao, formatarQtdSeries, formatarVolume } from "./formato";
@@ -12,22 +16,18 @@ import { formatarDataHora, formatarDuracao, formatarQtdSeries, formatarVolume } 
 export function ListaHistorico() {
   const { treinos } = useRepos();
   const { colors, spacing, radius } = useAppTheme();
-  const [lista, setLista] = useState<ItemHistorico[] | null>(null);
-
   // Recarrega ao voltar para a aba (ex.: depois de finalizar ou apagar um treino).
-  useFocusEffect(
-    useCallback(() => {
-      let ativo = true;
-      treinos.listarHistorico().then((itens) => {
-        if (ativo) setLista(itens);
-      });
-      return () => {
-        ativo = false;
-      };
-    }, [treinos]),
+  const { carga, tentarDeNovo } = useCarga(
+    useCallback(() => treinos.listarHistorico(), [treinos]),
   );
 
-  if (lista === null) return <ThemedText muted>Carregando…</ThemedText>;
+  if (carga.estado === "carregando") return <Carregando />;
+  if (carga.estado === "erro") {
+    return (
+      <TelaErro titulo="Não foi possível carregar o histórico" erro={carga.erro} onTentarDeNovo={tentarDeNovo} />
+    );
+  }
+  const lista = carga.dados;
 
   return (
     <FlatList
@@ -37,10 +37,12 @@ export function ListaHistorico() {
       keyExtractor={(t) => String(t.id)}
       contentContainerStyle={{ gap: spacing.sm }}
       ListEmptyComponent={
-        <View testID="historico-vazio" style={{ gap: spacing.xs }}>
-          <ThemedText variant="subtitle">Nenhum treino finalizado ainda.</ThemedText>
-          <ThemedText muted>Inicie um treino na aba Treinar; ao finalizar, ele aparece aqui.</ThemedText>
-        </View>
+        <EstadoVazio
+          testID="historico-vazio"
+          titulo="Nenhum treino finalizado ainda."
+          mensagem="Inicie um treino na aba Treinar; ao finalizar, ele aparece aqui com duração e volume."
+          acao={{ label: "Ir para Treinar", testID: "ir-para-treinar", onPress: () => router.navigate("/") }}
+        />
       }
       renderItem={({ item }) => (
         <Pressable

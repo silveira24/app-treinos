@@ -1,6 +1,7 @@
 import { fireEvent, within } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 import type { ReactNode } from "react";
+import { Alert } from "react-native";
 
 import { createRepos, type Repos } from "@/db/repos";
 import { createTestDb, type TestDb } from "@/db/testing/betterSqliteDb";
@@ -20,7 +21,10 @@ beforeEach(async () => {
   mockDb = await createTestDb();
   repos = createRepos(mockDb);
 });
-afterEach(() => mockDb.close());
+afterEach(() => {
+  mockDb.close();
+  jest.restoreAllMocks();
+});
 
 const APP_DIR = "./src/app";
 
@@ -114,7 +118,13 @@ describe("editar ficha", () => {
     expect(await screen.findByText(`A. ${c.nome}`)).toBeOnTheScreen();
     expect(await estrutura(ficha.id)).toEqual([[c.nome, b.nome], [a.nome]]);
 
+    // Remover exercício da ficha pede confirmação.
+    const alerta = jest.spyOn(Alert, "alert");
     await fireEvent.press(screen.getByLabelText(`Remover ${c.nome}`));
+    const [titulo, , botoes] = alerta.mock.calls.at(-1)!;
+    expect(titulo).toBe("Remover exercício?");
+    expect(await estrutura(ficha.id)).toEqual([[c.nome, b.nome], [a.nome]]); // ainda não removeu
+    await botoes!.find((x) => x.style === "destructive")!.onPress!();
     expect(await screen.findByText("Bloco 1")).toBeOnTheScreen();
     expect(await estrutura(ficha.id)).toEqual([[b.nome], [a.nome]]);
   });

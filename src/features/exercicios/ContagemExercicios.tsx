@@ -14,9 +14,12 @@ export function ContagemExercicios() {
 
   useEffect(() => {
     let ativo = true;
-    exercicios.contar().then((n) => {
-      if (ativo) setTotal(n);
-    });
+    exercicios
+      .contar()
+      .then((n) => {
+        if (ativo) setTotal(n);
+      })
+      .catch((e) => console.error("[app-treinos] Erro ao contar exercícios:", e));
     return () => {
       ativo = false;
     };

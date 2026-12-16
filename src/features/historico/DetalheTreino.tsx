@@ -1,11 +1,16 @@
 import { router } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
-import { Alert, ScrollView, StyleSheet, View } from "react-native";
+import { useCallback, useMemo } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
 
 import { Botao } from "@/components/Botao";
+import { Carregando } from "@/components/Carregando";
+import { EstadoVazio } from "@/components/EstadoVazio";
+import { TelaErro } from "@/components/TelaErro";
 import { ThemedText } from "@/components/ThemedText";
 import { useRepos, type TreinoCompleto } from "@/db";
 import { formatarCarga } from "@/features/treino/carga";
+import { confirmarDestrutivo } from "@/lib/confirmar";
+import { useCarga } from "@/lib/useCarga";
 import { useAppTheme } from "@/theme";
 
 import { agruparParaExibicao, volume, type BlocoExibicao } from "./agrupamento";
@@ -15,42 +20,45 @@ import { formatarDataHora, formatarDuracao, formatarQtdSeries, formatarVolume } 
 export function DetalheTreino({ id }: { id: number }) {
   const { treinos } = useRepos();
   const { spacing } = useAppTheme();
-  // undefined = carregando; null = não encontrado.
-  const [treino, setTreino] = useState<TreinoCompleto | null | undefined>(undefined);
-
-  useEffect(() => {
-    let ativo = true;
-    (Number.isInteger(id) ? treinos.buscarCompleto(id) : Promise.resolve(null)).then((t) => {
-      if (ativo) setTreino(t);
-    });
-    return () => {
-      ativo = false;
-    };
-  }, [id, treinos]);
+  // null = não encontrado.
+  const { carga, tentarDeNovo } = useCarga(
+    useCallback(
+      () => (Number.isInteger(id) ? treinos.buscarCompleto(id) : Promise.resolve(null)),
+      [id, treinos],
+    ),
+  );
+  const treino = carga.estado === "pronto" ? carga.dados : null;
 
   const blocos = useMemo(() => (treino ? agruparParaExibicao(treino.blocos) : []), [treino]);
 
-  if (treino === undefined) return <ThemedText muted>Carregando…</ThemedText>;
-  if (treino === null) return <ThemedText muted>Treino não encontrado.</ThemedText>;
+  if (carga.estado === "carregando") return <Carregando />;
+  if (carga.estado === "erro") {
+    return <TelaErro titulo="Não foi possível abrir o treino" erro={carga.erro} onTentarDeNovo={tentarDeNovo} />;
+  }
+  if (treino === null) {
+    return (
+      <EstadoVazio
+        titulo="Treino não encontrado."
+        mensagem="Ele pode ter sido apagado. Volte para a lista do histórico."
+        acao={{
+          label: "Voltar",
+          onPress: () => (router.canGoBack() ? router.back() : router.replace("/historico")),
+        }}
+      />
+    );
+  }
 
   const todasSeries = treino.blocos.flatMap((b) => b.exercicios.flatMap((e) => e.series));
 
   function confirmarApagar(t: TreinoCompleto) {
-    Alert.alert("Apagar treino?", `Apagar "${t.nome}" do histórico? Isso não pode ser desfeito.`, [
-      { text: "Cancelar", style: "cancel" },
-      {
-        text: "Apagar",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await treinos.apagar(t.id);
-            router.back();
-          } catch (e) {
-            Alert.alert("Não deu certo", e instanceof Error ? e.message : String(e));
-          }
-        },
+    confirmarDestrutivo(
+      "Apagar treino?",
+      `Apagar "${t.nome}" do histórico? Isso não pode ser desfeito.`,
+      async () => {
+        await treinos.apagar(t.id);
+        router.back();
       },
-    ]);
+    );
   }
 
   return (
@@ -67,7 +75,9 @@ export function DetalheTreino({ id }: { id: number }) {
         )}
       </View>
 
-      {blocos.length === 0 && <ThemedText muted>Nenhum exercício neste treino.</ThemedText>}
+      {blocos.length === 0 && (
+        <EstadoVazio titulo="Nenhum exercício neste treino." mensagem="Este treino foi finalizado sem blocos." />
+      )}
       {blocos.map((b) => (
         <CartaoBloco key={b.id} bloco={b} />
       ))}

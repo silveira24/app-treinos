@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { Botao } from "@/components/Botao";
 import { ThemedText } from "@/components/ThemedText";
 import type { FaixaReps, FichaBloco, FichaBlocoExercicio, ParametrosBloco } from "@/db";
 import { useAppTheme } from "@/theme";
 
-import { Botao } from "@/components/Botao";
 import { CampoNumero } from "./CampoNumero";
 import { podeMover, tipoBloco, type Direcao } from "./ordem";
 import { validarDescanso, validarReps, validarSeries } from "./validacao";
@@ -18,7 +18,7 @@ export type AcoesBloco = {
   adicionarExercicio: (blocoId: number) => void;
   atualizarExercicio: (blocoExercicioId: number, faixa: FaixaReps) => void;
   moverExercicio: (blocoExercicioId: number, direcao: Direcao) => void;
-  removerExercicio: (blocoExercicioId: number) => void;
+  removerExercicio: (blocoExercicioId: number, nome: string) => void;
   desagrupar: (blocoExercicioId: number) => void;
 };
 
@@ -193,38 +193,39 @@ function LinhaExercicio({
           {rotulo}
           {e.exercicioNome}
         </ThemedText>
-        {composto && (
-          <>
-            <Botao
-              label="↑"
-              pequeno
-              accessibilityLabel={`Subir ${e.exercicioNome}`}
-              disabled={!podeMover(total, indice, -1)}
-              onPress={() => acoes.moverExercicio(e.id, -1)}
-            />
-            <Botao
-              label="↓"
-              pequeno
-              accessibilityLabel={`Descer ${e.exercicioNome}`}
-              disabled={!podeMover(total, indice, 1)}
-              onPress={() => acoes.moverExercicio(e.id, 1)}
-            />
-            <Botao
-              label="Separar"
-              pequeno
-              accessibilityLabel={`Separar ${e.exercicioNome}`}
-              onPress={() => acoes.desagrupar(e.id)}
-            />
-          </>
-        )}
         <Botao
           label="✕"
           pequeno
           variante="perigo"
           accessibilityLabel={`Remover ${e.exercicioNome}`}
-          onPress={() => acoes.removerExercicio(e.id)}
+          onPress={() => acoes.removerExercicio(e.id, e.exercicioNome)}
         />
       </View>
+      {/* Num composto, os controles ficam numa linha própria: alvos de toque grandes sem espremer o nome. */}
+      {composto && (
+        <View style={[styles.linha, { gap: spacing.xs }]}>
+          <Botao
+            label="↑"
+            pequeno
+            accessibilityLabel={`Subir ${e.exercicioNome}`}
+            disabled={!podeMover(total, indice, -1)}
+            onPress={() => acoes.moverExercicio(e.id, -1)}
+          />
+          <Botao
+            label="↓"
+            pequeno
+            accessibilityLabel={`Descer ${e.exercicioNome}`}
+            disabled={!podeMover(total, indice, 1)}
+            onPress={() => acoes.moverExercicio(e.id, 1)}
+          />
+          <Botao
+            label="Separar"
+            pequeno
+            accessibilityLabel={`Separar ${e.exercicioNome}`}
+            onPress={() => acoes.desagrupar(e.id)}
+          />
+        </View>
+      )}
       <View style={[styles.linha, { gap: spacing.sm }]}>
         <CampoNumero
           rotulo="Reps mín."
@@ -233,7 +234,7 @@ function LinhaExercicio({
           onChange={setMin}
           onConfirmar={salvar}
         />
-        <ThemedText muted style={{ marginTop: spacing.md }}>
+        <ThemedText muted style={{ marginTop: spacing.lg }}>
           –
         </ThemedText>
         <CampoNumero

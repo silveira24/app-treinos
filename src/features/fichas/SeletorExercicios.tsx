@@ -1,12 +1,16 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { FlatList, Modal, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Botao } from "@/components/Botao";
+import { Carregando } from "@/components/Carregando";
+import { EstadoVazio } from "@/components/EstadoVazio";
+import { TelaErro } from "@/components/TelaErro";
 import { ThemedText } from "@/components/ThemedText";
-import { useRepos, type Exercicio } from "@/db";
+import { useRepos } from "@/db";
+import { useCarga } from "@/lib/useCarga";
 import { useAppTheme } from "@/theme";
 
-import { Botao } from "@/components/Botao";
 import { filtrarExercicios } from "./busca";
 
 type Props = {
@@ -24,19 +28,10 @@ export function SeletorExercicios({ titulo, onCancelar, onConfirmar }: Props) {
   const { exercicios } = useRepos();
   const { colors, spacing, radius } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const [lista, setLista] = useState<Exercicio[] | null>(null);
   const [busca, setBusca] = useState("");
   const [selecionados, setSelecionados] = useState<number[]>([]);
-
-  useEffect(() => {
-    let ativo = true;
-    exercicios.listar().then((l) => {
-      if (ativo) setLista(l);
-    });
-    return () => {
-      ativo = false;
-    };
-  }, [exercicios]);
+  const { carga, tentarDeNovo } = useCarga(useCallback(() => exercicios.listar(), [exercicios]));
+  const lista = carga.estado === "pronto" ? carga.dados : null;
 
   function alternar(id: number) {
     setSelecionados((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
@@ -75,19 +70,37 @@ export function SeletorExercicios({ titulo, onCancelar, onConfirmar }: Props) {
             borderColor: colors.border,
             borderWidth: 1,
             borderRadius: radius.sm,
-            padding: spacing.sm,
+            paddingHorizontal: spacing.sm,
+            minHeight: 48,
             fontSize: 16,
           }}
         />
-        {lista === null ? (
-          <ThemedText muted>Carregando…</ThemedText>
+        {carga.estado === "carregando" ? (
+          <Carregando />
+        ) : carga.estado === "erro" ? (
+          <TelaErro
+            titulo="Não foi possível carregar os exercícios"
+            erro={carga.erro}
+            onTentarDeNovo={tentarDeNovo}
+          />
         ) : (
           <FlatList
             style={styles.lista}
             data={filtrados}
             keyExtractor={(e) => String(e.id)}
             keyboardShouldPersistTaps="handled"
-            ListEmptyComponent={<ThemedText muted>Nenhum exercício encontrado.</ThemedText>}
+            ListEmptyComponent={
+              <EstadoVazio
+                testID="seletor-vazio"
+                titulo="Nenhum exercício encontrado."
+                mensagem={
+                  busca.trim()
+                    ? "Confira a grafia ou busque pelo grupo muscular. Exercícios novos são cadastrados na aba Exercícios."
+                    : "O catálogo está vazio. Cadastre exercícios na aba Exercícios."
+                }
+                acao={busca.trim() ? { label: "Limpar busca", onPress: () => setBusca("") } : undefined}
+              />
+            }
             renderItem={({ item }) => {
               const marcado = selecionados.includes(item.id);
               return (
