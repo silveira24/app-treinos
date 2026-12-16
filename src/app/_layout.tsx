@@ -16,6 +16,10 @@ export default function RootLayout() {
           <Stack.Screen name="ficha/[id]" options={{ title: "Editar ficha" }} />
           <Stack.Screen name="treino" options={{ title: "Treino em andamento" }} />
           <Stack.Screen name="historico/[id]" options={{ title: "Detalhe do treino" }} />
+          <Stack.Screen
+            name="exercicio/[id]"
+            options={{ title: "Exercício", presentation: "modal" }}
+          />
         </Stack>
       </DatabaseProvider>
     </ThemeProvider>
