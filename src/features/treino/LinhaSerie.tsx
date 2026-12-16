@@ -1,4 +1,5 @@
-import { StyleSheet, TextInput, View } from "react-native";
+import type { Ref } from "react";
+import { StyleSheet, TextInput, View, type HostInstance } from "react-native";
 
 import { Botao } from "@/components/Botao";
 import { ThemedText } from "@/components/ThemedText";
@@ -23,14 +24,17 @@ type Props = {
   onCargaTexto: (texto: string) => void;
   onCargaConfirmar: () => void;
   onAlternar: () => void;
+  /** Ref do contêiner (usada para rolar a tela até a próxima série). */
+  alvoRolagem?: Ref<HostInstance>;
 };
 
 /** Uma série do treino: reps e carga (−/+), e o botão de marcar/desmarcar. */
-export function LinhaSerie(p: Props) {
+export function LinhaSerie({ alvoRolagem, ...p }: Props) {
   const { colors, spacing, radius } = useAppTheme();
   const destaque = p.proxima && !p.feita;
   return (
     <View
+      ref={alvoRolagem}
       testID={`serie-${p.idTeste}`}
       style={{
         borderColor: destaque ? colors.primary : colors.border,
@@ -49,28 +53,31 @@ export function LinhaSerie(p: Props) {
             {p.faixa} reps
           </ThemedText>
         </View>
-        <Botao
-          testID={`marcar-${p.idTeste}`}
-          label={p.feita ? "✓ Feita" : "Marcar"}
-          variante={p.feita ? "secundario" : "primario"}
-          accessibilityLabel={`${p.feita ? "Desmarcar" : "Marcar"} ${p.titulo}`}
-          accessibilityState={{ checked: !!p.feita, disabled: p.ocupado }}
-          disabled={p.ocupado}
-          onPress={p.onAlternar}
-        />
+        {/* Botão largo: marcar a série é o toque mais frequente entre as séries. */}
+        <View style={styles.marcar}>
+          <Botao
+            testID={`marcar-${p.idTeste}`}
+            label={p.feita ? "✓ Feita" : "Marcar"}
+            variante={p.feita ? "secundario" : "primario"}
+            accessibilityLabel={`${p.feita ? "Desmarcar" : "Marcar"} ${p.titulo}`}
+            accessibilityState={{ checked: !!p.feita, disabled: p.ocupado }}
+            disabled={p.ocupado}
+            onPress={p.onAlternar}
+          />
+        </View>
       </View>
 
       {p.feita ? (
-        <ThemedText testID={`feita-${p.idTeste}`}>
+        <ThemedText testID={`feita-${p.idTeste}`} style={styles.feita}>
           {p.feita.reps} reps × {formatarCarga(p.feita.cargaKg)} kg
         </ThemedText>
       ) : (
-        <View style={[styles.linha, { gap: spacing.md, flexWrap: "wrap" }]}>
+        <View style={[styles.linha, { columnGap: spacing.md, rowGap: spacing.sm, flexWrap: "wrap" }]}>
           <View style={[styles.linha, { gap: spacing.xs }]}>
             <Botao
               testID={`reps-menos-${p.idTeste}`}
               label="−"
-              pequeno
+              grande
               accessibilityLabel={`Menos reps ${p.titulo}`}
               onPress={() => p.onReps(-1)}
             />
@@ -84,7 +91,7 @@ export function LinhaSerie(p: Props) {
             <Botao
               testID={`reps-mais-${p.idTeste}`}
               label="+"
-              pequeno
+              grande
               accessibilityLabel={`Mais reps ${p.titulo}`}
               onPress={() => p.onReps(1)}
             />
@@ -96,6 +103,7 @@ export function LinhaSerie(p: Props) {
             <Botao
               testID={`carga-menos-${p.idTeste}`}
               label="−0,5"
+              grande
               pequeno
               accessibilityLabel={`Menos carga ${p.titulo}`}
               onPress={() => p.onCarga(-1)}
@@ -124,6 +132,7 @@ export function LinhaSerie(p: Props) {
             <Botao
               testID={`carga-mais-${p.idTeste}`}
               label="+0,5"
+              grande
               pequeno
               accessibilityLabel={`Mais carga ${p.titulo}`}
               onPress={() => p.onCarga(1)}
@@ -141,6 +150,8 @@ export function LinhaSerie(p: Props) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   linha: { flexDirection: "row", alignItems: "center" },
-  valor: { minWidth: 32, textAlign: "center", fontSize: 18, fontWeight: "600" },
-  input: { minWidth: 64, height: 40, borderWidth: 1, fontSize: 16, textAlign: "center" },
+  marcar: { minWidth: 112 },
+  feita: { fontSize: 18, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  valor: { minWidth: 36, textAlign: "center", fontSize: 24, lineHeight: 30, fontWeight: "700" },
+  input: { minWidth: 76, height: 48, borderWidth: 1, fontSize: 20, fontWeight: "700", textAlign: "center" },
 });

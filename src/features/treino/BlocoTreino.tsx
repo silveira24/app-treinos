@@ -1,4 +1,5 @@
-import { StyleSheet, View } from "react-native";
+import type { Ref } from "react";
+import { StyleSheet, View, type HostInstance } from "react-native";
 
 import { Botao } from "@/components/Botao";
 import { ThemedText } from "@/components/ThemedText";
@@ -32,6 +33,8 @@ type Props = {
   ultimas: ReadonlyMap<number, UltimaCarga | null>;
   ocupado: boolean;
   acoes: AcoesBlocoTreino;
+  /** Ref entregue à linha da próxima série (para rolar a tela até ela). */
+  alvoProxima?: Ref<HostInstance>;
 };
 
 function textoUltima(u: UltimaCarga | null | undefined): string {
@@ -41,7 +44,7 @@ function textoUltima(u: UltimaCarga | null | undefined): string {
 }
 
 /** Um bloco do treino: exercícios (alvo e última carga) e as séries na ordem de execução. */
-export function BlocoTreino({ bloco, indice, proxima, ultimas, ocupado, acoes }: Props) {
+export function BlocoTreino({ bloco, indice, proxima, ultimas, ocupado, acoes, alvoProxima }: Props) {
   const { colors, spacing, radius } = useAppTheme();
   const n = indice + 1;
   const tipo = tipoBloco(bloco.exercicios.length);
@@ -120,6 +123,7 @@ export function BlocoTreino({ bloco, indice, proxima, ultimas, ocupado, acoes }:
             onCargaTexto={(t) => acoes.digitarCarga(e, p.numero, t)}
             onCargaConfirmar={() => acoes.confirmarCarga(e, p.numero)}
             onAlternar={() => acoes.alternarSerie(e, p.numero)}
+            alvoRolagem={ehProxima ? alvoProxima : undefined}
           />
         );
       })}

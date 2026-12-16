@@ -47,5 +47,5 @@ export function CampoNumero({ rotulo, accessibilityLabel, valor, onChange, onCon
 }
 
 const styles = StyleSheet.create({
-  input: { minWidth: 56, height: 40, borderWidth: 1, fontSize: 16, textAlign: "center" },
+  input: { minWidth: 64, height: 48, borderWidth: 1, fontSize: 18, fontWeight: "600", textAlign: "center" },
 });

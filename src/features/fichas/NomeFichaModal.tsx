@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { KeyboardAvoidingView, Modal, Platform, StyleSheet, TextInput, View } from "react-native";
 
+import { Botao } from "@/components/Botao";
 import { ThemedText } from "@/components/ThemedText";
 import { useAppTheme } from "@/theme";
-
-import { Botao } from "@/components/Botao";
 
 type Props = {
   titulo: string;
@@ -70,7 +69,8 @@ export function NomeFichaModal({
               borderColor: colors.border,
               borderWidth: 1,
               borderRadius: radius.sm,
-              padding: spacing.sm,
+              paddingHorizontal: spacing.sm,
+              minHeight: 48,
               fontSize: 16,
             }}
           />
