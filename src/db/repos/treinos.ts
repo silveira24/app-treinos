@@ -1,4 +1,5 @@
 import type { Db } from "../types";
+import type { NovoBloco, NovoBlocoExercicio } from "./fichas";
 
 /** Datas em epoch ms (`Date.now()`). `fim` nulo = treino em andamento. */
 export type Treino = {
@@ -106,9 +107,148 @@ export function treinosRepo(db: Db) {
     return r ? toTreino(r) : null;
   }
 
+  // ---- auxiliares da edição do treino do dia (sempre dentro de transação) ----
+
+  type TreinoBlocoRow = { id: number; treino_id: number; series: number };
+
+  async function treinoBlocoOuErro(blocoId: number): Promise<TreinoBlocoRow> {
+    const b = await db.get<TreinoBlocoRow>("SELECT id, treino_id, series FROM treino_blocos WHERE id = ?", [
+      blocoId,
+    ]);
+    if (!b) throw new Error(`Bloco do treino ${blocoId} não encontrado.`);
+    return b;
+  }
+
+  /** Renumera `ordem` dos blocos do treino (0, 1, 2...) mantendo a ordem atual. */
+  async function renumerarBlocos(treinoId: number): Promise<void> {
+    const rows = await db.all<{ id: number }>(
+      "SELECT id FROM treino_blocos WHERE treino_id = ? ORDER BY ordem, id",
+      [treinoId],
+    );
+    for (const [i, r] of rows.entries()) {
+      await db.run("UPDATE treino_blocos SET ordem = ? WHERE id = ?", [i, r.id]);
+    }
+  }
+
+  async function renumerarExercicios(blocoId: number): Promise<number[]> {
+    const rows = await db.all<{ id: number }>(
+      "SELECT id FROM treino_bloco_exercicios WHERE treino_bloco_id = ? ORDER BY ordem, id",
+      [blocoId],
+    );
+    for (const [i, r] of rows.entries()) {
+      await db.run("UPDATE treino_bloco_exercicios SET ordem = ? WHERE id = ?", [i, r.id]);
+    }
+    return rows.map((r) => r.id);
+  }
+
+  async function apagarBloco(bloco: TreinoBlocoRow): Promise<void> {
+    await db.run("DELETE FROM treino_blocos WHERE id = ?", [bloco.id]);
+    await renumerarBlocos(bloco.treino_id);
+  }
+
+  async function inserirExercicio(blocoId: number, ordem: number, e: NovoBlocoExercicio) {
+    const r = await db.run(
+      `INSERT INTO treino_bloco_exercicios
+         (treino_bloco_id, exercicio_id, ordem, reps_min, reps_max) VALUES (?, ?, ?, ?, ?)`,
+      [blocoId, e.exercicioId, ordem, e.repsMin, e.repsMax],
+    );
+    return r.lastInsertRowId;
+  }
+
   return {
     buscarPorId,
     buscarEmAndamento,
+
+    // ---- alterar o treino do dia (não mexe na ficha de origem) ----
+
+    /** Adiciona um bloco no fim do treino. Retorna o id do bloco. */
+    adicionarBloco(treinoId: number, bloco: NovoBloco): Promise<number> {
+      if (bloco.exercicios.length === 0) {
+        return Promise.reject(new Error("Bloco precisa de pelo menos um exercício."));
+      }
+      return db.transaction(async () => {
+        if (!(await buscarPorId(treinoId))) throw new Error(`Treino ${treinoId} não encontrado.`);
+        const prox = await db.get<{ ordem: number }>(
+          "SELECT COALESCE(MAX(ordem) + 1, 0) AS ordem FROM treino_blocos WHERE treino_id = ?",
+          [treinoId],
+        );
+        const r = await db.run(
+          "INSERT INTO treino_blocos (treino_id, ordem, series, descanso_seg) VALUES (?, ?, ?, ?)",
+          [treinoId, prox?.ordem ?? 0, bloco.series, bloco.descansoSeg],
+        );
+        for (const [i, e] of bloco.exercicios.entries()) {
+          await inserirExercicio(r.lastInsertRowId, i, e);
+        }
+        return r.lastInsertRowId;
+      });
+    },
+
+    /** Remove o bloco (com exercícios e séries feitas) e renumera os demais. */
+    removerBloco(blocoId: number): Promise<void> {
+      return db.transaction(async () => {
+        await apagarBloco(await treinoBlocoOuErro(blocoId));
+      });
+    },
+
+    /** Adiciona um exercício no fim do bloco (2+ vira composto). Retorna o id. */
+    adicionarExercicioAoBloco(blocoId: number, ex: NovoBlocoExercicio): Promise<number> {
+      return db.transaction(async () => {
+        await treinoBlocoOuErro(blocoId);
+        const ordem = (await renumerarExercicios(blocoId)).length;
+        return inserirExercicio(blocoId, ordem, ex);
+      });
+    },
+
+    /**
+     * Remove o exercício do bloco (e as séries dele). Se era o único, o bloco
+     * inteiro é removido.
+     */
+    removerExercicioDoBloco(treinoBlocoExercicioId: number): Promise<void> {
+      return db.transaction(async () => {
+        const ex = await db.get<{ treino_bloco_id: number }>(
+          "SELECT treino_bloco_id FROM treino_bloco_exercicios WHERE id = ?",
+          [treinoBlocoExercicioId],
+        );
+        if (!ex) throw new Error(`Exercício do treino ${treinoBlocoExercicioId} não encontrado.`);
+        const bloco = await treinoBlocoOuErro(ex.treino_bloco_id);
+        const ids = await renumerarExercicios(bloco.id);
+        if (ids.length === 1) {
+          await apagarBloco(bloco);
+          return;
+        }
+        await db.run("DELETE FROM treino_bloco_exercicios WHERE id = ?", [treinoBlocoExercicioId]);
+        await renumerarExercicios(bloco.id);
+      });
+    },
+
+    /** Mais uma série no bloco (para todos os exercícios dele). Retorna o novo total. */
+    adicionarSerie(blocoId: number): Promise<number> {
+      return db.transaction(async () => {
+        const bloco = await treinoBlocoOuErro(blocoId);
+        const novo = bloco.series + 1;
+        await db.run("UPDATE treino_blocos SET series = ? WHERE id = ?", [novo, blocoId]);
+        return novo;
+      });
+    },
+
+    /**
+     * Uma série a menos no bloco: apaga a última (inclusive se já registrada).
+     * Mantém pelo menos 1. Retorna o novo total.
+     */
+    removerSerie(blocoId: number): Promise<number> {
+      return db.transaction(async () => {
+        const bloco = await treinoBlocoOuErro(blocoId);
+        if (bloco.series <= 1) throw new Error("O bloco precisa de pelo menos 1 série.");
+        const novo = bloco.series - 1;
+        await db.run("UPDATE treino_blocos SET series = ? WHERE id = ?", [novo, blocoId]);
+        await db.run(
+          `DELETE FROM series WHERE numero > ? AND treino_bloco_exercicio_id IN
+             (SELECT id FROM treino_bloco_exercicios WHERE treino_bloco_id = ?)`,
+          [novo, blocoId],
+        );
+        return novo;
+      });
+    },
 
     /**
      * Inicia um treino copiando blocos e exercícios da ficha. Mudanças posteriores
@@ -116,9 +256,7 @@ export function treinosRepo(db: Db) {
      */
     iniciarDeFicha(fichaId: number, agora = Date.now()): Promise<Treino> {
       return db.transaction(async () => {
-        const ficha = await db.get<{ nome: string }>("SELECT nome FROM fichas WHERE id = ?", [
-          fichaId,
-        ]);
+        const ficha = await db.get<{ nome: string }>("SELECT nome FROM fichas WHERE id = ?", [fichaId]);
         if (!ficha) throw new Error(`Ficha ${fichaId} não encontrada.`);
         const treinoId = await inserirTreino(fichaId, ficha.nome, agora);
 
@@ -263,9 +401,7 @@ export function treinosRepo(db: Db) {
           LIMIT 1`,
         [exercicioId],
       );
-      return r
-        ? { cargaKg: r.carga_kg, reps: r.reps, feitaEm: r.feita_em, treinoId: r.treino_id }
-        : null;
+      return r ? { cargaKg: r.carga_kg, reps: r.reps, feitaEm: r.feita_em, treinoId: r.treino_id } : null;
     },
   };
 }
