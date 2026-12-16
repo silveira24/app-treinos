@@ -1,0 +1,138 @@
+# (8) Editar ficha no fluxo novo: cartões somente leitura na lista; adicionar
+# exercício pelo detalhe (mudando séries/descanso/reps), "+ Composto", abrir a
+# edição do bloco, mudar séries e descanso, e conferir o cartão.
+appId: host.exp.exponent
+name: Editar ficha (detalhe, composto, edição do bloco)
+---
+- runFlow: comum/abrir-app-limpo.yaml
+- runFlow: comum/criar-ficha.yaml
+# Aba Treinar: só o cartão, com resumo; sem iniciar/renomear/apagar.
+- assertVisible: "3 exercícios · 1 bi-set"
+- assertNotVisible: "Iniciar treino"
+- assertNotVisible: "Renomear"
+- takeScreenshot: 08-aba-treinar
+- tapOn: "E2E Peito"
+- extendedWaitUntil:
+    visible:
+      id: "iniciar-treino"
+    timeout: 10000
+- assertVisible: "3 × 8–12 · descanso 1:30"
+- assertVisible: "A. Rosca direta com barra"
+- assertVisible: "B. Tríceps testa"
+- assertVisible: ".*Segure e arraste para reordenar"
+- takeScreenshot: 08-ficha-detalhe
+
+# Novo exercício pelo detalhe: 4 séries, 1:15, reps 10–15.
+- scrollUntilVisible:
+    element:
+      id: "ficha-adicionar-exercicio"
+    direction: DOWN
+- tapOn:
+    id: "ficha-adicionar-exercicio"
+- tapOn:
+    id: "buscar-exercicio"
+- inputText: "Agachamento"
+- hideKeyboard
+- takeScreenshot: 08-seletor
+- tapOn: "Agachamento livre"
+- extendedWaitUntil:
+    visible:
+      id: "salvar-exercicio"
+    timeout: 10000
+- tapOn:
+    id: "series-mais"
+- tapOn:
+    id: "descanso-menos"
+- tapOn:
+    id: "reps-min-novo"
+- eraseText: 5
+- inputText: "10"
+- tapOn:
+    id: "reps-max-novo"
+- eraseText: 5
+- inputText: "15"
+- hideKeyboard
+- assertVisible:
+    id: "campo-series"
+    text: "4"
+- assertVisible:
+    id: "campo-descanso"
+    text: "1:15"
+- takeScreenshot: 08-detalhe-novo
+- tapOn:
+    id: "salvar-exercicio"
+- extendedWaitUntil:
+    visible:
+      id: "bloco-3"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "4 × 10–15 · descanso 1:15"
+    direction: DOWN
+
+# "+ Composto" no agachamento: detalhe só com reps.
+- runFlow:
+    file: comum/adicionar-exercicio.yaml
+    env:
+      BOTAO: "composto-3"
+      BUSCA: "Leg press"
+      NOME: "Leg press 45°"
+- extendedWaitUntil:
+    visible: "Bloco 3 · Bi-set"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "B. Leg press 45°"
+    direction: DOWN
+- takeScreenshot: 08-composto-adicionado
+
+# Edição do bloco 1 (supino): 3 → 5 séries, 1:30 → 2:00.
+- scrollUntilVisible:
+    element:
+      id: "bloco-1"
+    direction: UP
+- tapOn:
+    id: "bloco-1"
+- extendedWaitUntil:
+    visible:
+      id: "tela-editar-bloco"
+    timeout: 10000
+- takeScreenshot: 08-editar-bloco
+- tapOn:
+    id: "series-mais"
+- tapOn:
+    id: "series-mais"
+- tapOn:
+    id: "descanso-mais"
+- tapOn:
+    id: "descanso-mais"
+- assertVisible:
+    id: "campo-series"
+    text: "5"
+- assertVisible:
+    id: "campo-descanso"
+    text: "2:00"
+- scrollUntilVisible:
+    element:
+      id: "salvar-bloco"
+    direction: DOWN
+- takeScreenshot: 08-editar-bloco-fim
+- tapOn:
+    id: "salvar-bloco"
+- extendedWaitUntil:
+    visible: "5 × 8–12 · descanso 2:00"
+    timeout: 10000
+- takeScreenshot: 08-cartao-editado
+
+# Edição de um composto: mostra mover/separar por exercício.
+- tapOn:
+    id: "bloco-2"
+- extendedWaitUntil:
+    visible:
+      id: "tela-editar-bloco"
+    timeout: 10000
+- assertVisible: "Separar do composto"
+- takeScreenshot: 08-editar-composto
+- back
+- extendedWaitUntil:
+    visible:
+      id: "iniciar-treino"
+    timeout: 10000

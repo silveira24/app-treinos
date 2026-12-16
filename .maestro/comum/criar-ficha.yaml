@@ -1,5 +1,7 @@
 # Cria pela interface a ficha "E2E Peito": supino (normal) + bi-set rosca/tríceps
 # testa, 3 séries cada (padrão), e volta para a aba Treinar.
+# Fluxo novo: "+ Adicionar exercício" → seletor (toque único) → detalhe → Salvar;
+# o bi-set é montado com "+ Composto" no cartão da rosca.
 appId: host.exp.exponent
 ---
 - tapOn:
@@ -11,38 +13,38 @@ appId: host.exp.exponent
     id: "botao-salvar-nome"
 - extendedWaitUntil:
     visible:
-      id: "ficha-adicionar-bloco"
+      id: "ficha-adicionar-exercicio"
     timeout: 15000
 
-# Bloco 1: supino (normal)
-- tapOn:
-    id: "ficha-adicionar-bloco"
-- tapOn:
-    id: "buscar-exercicio"
-- inputText: "Supino reto"
-- tapOn: "Supino reto com barra"
-- hideKeyboard
-- tapOn:
-    id: "confirmar-selecao"
+# Bloco 1: supino (normal), com os padrões do detalhe.
+- runFlow:
+    file: adicionar-exercicio.yaml
+    env:
+      BOTAO: "ficha-adicionar-exercicio"
+      BUSCA: "Supino reto"
+      NOME: "Supino reto com barra"
 - extendedWaitUntil:
-    visible: "Bloco 1"
+    visible:
+      id: "bloco-1"
     timeout: 10000
 
-# Bloco 2: bi-set rosca + tríceps testa
-- tapOn:
-    id: "ficha-adicionar-bloco"
-- tapOn:
-    id: "buscar-exercicio"
-- inputText: "Rosca direta"
-- tapOn: "Rosca direta com barra"
-- tapOn:
-    id: "buscar-exercicio"
-- eraseText: 30
-- inputText: "testa"
-- tapOn: "Tríceps testa"
-- hideKeyboard
-- tapOn:
-    id: "confirmar-selecao"
+# Bloco 2: rosca, depois "+ Composto" com tríceps testa (vira bi-set).
+- runFlow:
+    file: adicionar-exercicio.yaml
+    env:
+      BOTAO: "ficha-adicionar-exercicio"
+      BUSCA: "Rosca direta"
+      NOME: "Rosca direta com barra"
+- extendedWaitUntil:
+    visible:
+      id: "bloco-2"
+    timeout: 10000
+- runFlow:
+    file: adicionar-exercicio.yaml
+    env:
+      BOTAO: "composto-2"
+      BUSCA: "testa"
+      NOME: "Tríceps testa"
 - extendedWaitUntil:
     visible: "Bloco 2 · Bi-set"
     timeout: 10000

@@ -1,0 +1,23 @@
+# Toca no botão ${BOTAO} (ex.: "+ Adicionar exercício" ou "+ Composto"), busca
+# ${BUSCA} no seletor, toca em ${NOME} e salva o detalhe com os valores padrão.
+appId: host.exp.exponent
+---
+- scrollUntilVisible:
+    element:
+      id: ${BOTAO}
+    direction: DOWN
+- tapOn:
+    id: ${BOTAO}
+- tapOn:
+    id: "buscar-exercicio"
+- inputText: ${BUSCA}
+# Fecha o teclado ainda no seletor (no Android, hideKeyboard = "voltar": fora do
+# campo ele sairia da tela).
+- hideKeyboard
+- tapOn: ${NOME}
+- extendedWaitUntil:
+    visible:
+      id: "salvar-exercicio"
+    timeout: 10000
+- tapOn:
+    id: "salvar-exercicio"

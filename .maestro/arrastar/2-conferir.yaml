@@ -1,0 +1,20 @@
+# Arrastar (parte 2): o supino (bloco 1) foi arrastado para baixo do bi-set.
+# Confere a nova ordem na tela e depois de sair e entrar de novo (gravada no banco).
+appId: host.exp.exponent
+name: Arrastar blocos — conferir
+---
+- extendedWaitUntil:
+    visible:
+      id: "resumo-bloco-2"
+      text: "3 × 8–12 · descanso 1:30"
+    timeout: 10000
+- assertVisible: "Bloco 1 · Bi-set"
+- takeScreenshot: 09-depois-de-arrastar
+- back
+- tapOn: "E2E Peito"
+- extendedWaitUntil:
+    visible: "Bloco 1 · Bi-set"
+    timeout: 10000
+- assertVisible:
+    id: "resumo-bloco-2"
+    text: "3 × 8–12 · descanso 1:30"

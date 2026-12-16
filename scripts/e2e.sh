@@ -5,11 +5,13 @@
 # 2. Instala o Expo Go se faltar (APK em ~/Android/apks/).
 # 3. Sobe o Metro (expo start, porta 8081) se não estiver rodando.
 # 4. adb reverse tcp:8081 → o exp://127.0.0.1:8081 do emulador chega no Metro do PC.
-# 5. Roda `maestro test .maestro/` (prints em e2e-artifacts/, ignorada pelo git).
+# 5. Roda `maestro test .maestro/` (prints em e2e-artifacts/, ignorada pelo git) e, na
+#    suíte completa, o roteiro de arrastar blocos (scripts/e2e-arrastar.sh).
 # 6. Derruba o Metro e o emulador que ele mesmo subiu (sempre, mesmo em falha).
 #
 # Uso: npm run e2e                     (todos os roteiros)
 #      npm run e2e -- .maestro/04-retomar.yaml   (um roteiro)
+#      npm run e2e -- arrastar                   (só o roteiro de arrastar)
 # Variáveis: AVD (padrão treinos), E2E_KEEP=1 (não derruba nada no fim).
 set -euo pipefail
 
@@ -115,16 +117,30 @@ adb reverse "tcp:$PORTA" "tcp:$PORTA" >/dev/null
 
 # ---- 5. Maestro ----
 ALVOS=("$@")
-[ ${#ALVOS[@]} -gt 0 ] || ALVOS=(.maestro/)
-log "rodando: maestro test ${ALVOS[*]}"
-rm -rf "$ARTEFATOS/maestro" "$ARTEFATOS/prints"
+ARRASTAR=0
+if [ ${#ALVOS[@]} -eq 0 ]; then
+  ALVOS=(.maestro/)
+  ARRASTAR=1
+elif [ "${ALVOS[*]}" = "arrastar" ]; then
+  ALVOS=()
+  ARRASTAR=1
+fi
+rm -rf "$ARTEFATOS/maestro" "$ARTEFATOS/maestro-arrastar" "$ARTEFATOS/prints"
 STATUS=0
-maestro test --format junit --output "$ARTEFATOS/report.xml" \
-  --test-output-dir "$ARTEFATOS/maestro" "${ALVOS[@]}" || STATUS=$?
+if [ ${#ALVOS[@]} -gt 0 ]; then
+  log "rodando: maestro test ${ALVOS[*]}"
+  maestro test --format junit --output "$ARTEFATOS/report.xml" \
+    --test-output-dir "$ARTEFATOS/maestro" "${ALVOS[@]}" || STATUS=$?
+fi
+if [ "$ARRASTAR" = "1" ]; then
+  log "rodando: arrastar blocos (scripts/e2e-arrastar.sh)"
+  bash "$RAIZ/scripts/e2e-arrastar.sh" || STATUS=$?
+fi
 
 # Junta os prints (takeScreenshot) de todos os roteiros numa pasta só.
 mkdir -p "$ARTEFATOS/prints"
-find "$ARTEFATOS/maestro" -path '*takeScreenshot*' -name '*.png' -exec cp {} "$ARTEFATOS/prints/" \; 2>/dev/null || true
+find "$ARTEFATOS/maestro" "$ARTEFATOS/maestro-arrastar" -path '*takeScreenshot*' -name '*.png' \
+  -exec cp {} "$ARTEFATOS/prints/" \; 2>/dev/null || true
 if [ "$STATUS" -eq 0 ]; then
   log "sucesso — prints em e2e-artifacts/prints/, relatório em e2e-artifacts/report.xml"
 else

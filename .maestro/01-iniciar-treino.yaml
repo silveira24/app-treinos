@@ -16,3 +16,41 @@ name: Iniciar treino a partir de ficha
     direction: DOWN
 - assertVisible: "Bloco 2 · Bi-set"
 - takeScreenshot: 01-bloco-biset
+
+# Editar o treino do dia: "Editar" no bloco abre a edição do bloco do treino.
+- tapOn:
+    id: "editar-bloco-2"
+- extendedWaitUntil:
+    visible:
+      id: "tela-editar-bloco"
+    timeout: 10000
+- assertVisible: "A. Rosca direta com barra"
+- assertNotVisible: "Separar do composto"
+- takeScreenshot: 01-editar-bloco-treino
+- tapOn:
+    id: "series-mais"
+- scrollUntilVisible:
+    element:
+      id: "salvar-bloco"
+    direction: DOWN
+- takeScreenshot: 01-editar-bloco-treino-fim
+- tapOn:
+    id: "salvar-bloco"
+- extendedWaitUntil:
+    visible: "Séries feitas: 0/11"
+    timeout: 10000
+
+# "+ Adicionar exercício" no fim do treino: seletor → detalhe → Salvar.
+- runFlow:
+    file: comum/adicionar-exercicio.yaml
+    env:
+      BOTAO: "adicionar-exercicio"
+      BUSCA: "Agachamento"
+      NOME: "Agachamento livre"
+- extendedWaitUntil:
+    visible: "Séries feitas: 0/14"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Bloco 3"
+    direction: DOWN
+- takeScreenshot: 01-exercicio-adicionado-ao-treino

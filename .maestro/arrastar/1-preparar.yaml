@@ -1,0 +1,18 @@
+# Arrastar (parte 1): banco limpo, ficha "E2E Peito" criada e aberta no detalhe.
+# O arrasto em si é feito pelo scripts/e2e-arrastar.sh com `adb shell input
+# draganddrop` (segura e depois move) — o `swipe` do Maestro começa a mover na
+# hora e não dispara o "segurar".
+appId: host.exp.exponent
+name: Arrastar blocos — preparar
+---
+- runFlow: ../comum/abrir-app-limpo.yaml
+- runFlow: ../comum/criar-ficha.yaml
+- tapOn: "E2E Peito"
+- extendedWaitUntil:
+    visible:
+      id: "iniciar-treino"
+    timeout: 10000
+- assertVisible:
+    id: "resumo-bloco-1"
+    text: "3 × 8–12 · descanso 1:30"
+- takeScreenshot: 09-antes-de-arrastar
