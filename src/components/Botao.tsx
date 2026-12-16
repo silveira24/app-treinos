@@ -12,7 +12,7 @@ type Props = Omit<PressableProps, "children" | "style"> & {
   pequeno?: boolean;
 };
 
-/** Botão simples usado nas telas de fichas. */
+/** Botão simples do app (primário, secundário ou perigo). */
 export function Botao({ label, variante = "secundario", pequeno = false, disabled, ...rest }: Props) {
   const { colors, spacing, radius } = useAppTheme();
   const fundo = variante === "primario" ? colors.primary : "transparent";

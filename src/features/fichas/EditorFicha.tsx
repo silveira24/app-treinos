@@ -7,7 +7,7 @@ import { useRepos, type FichaCompleta } from "@/db";
 import { useAppTheme } from "@/theme";
 
 import { BlocoCard, type AcoesBloco } from "./BlocoCard";
-import { Botao } from "./Botao";
+import { Botao } from "@/components/Botao";
 import { SeletorExercicios } from "./SeletorExercicios";
 import { PADRAO_BLOCO } from "./validacao";
 
@@ -106,6 +106,7 @@ export function EditorFicha({ fichaId }: { fichaId: number }) {
           />
         ))}
         <Botao
+          testID="ficha-adicionar-bloco"
           label="+ Adicionar bloco"
           variante="primario"
           onPress={() => setDestino({ tipo: "novoBloco" })}

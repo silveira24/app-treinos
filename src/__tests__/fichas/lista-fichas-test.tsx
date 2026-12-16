@@ -36,8 +36,7 @@ describe("aba Treinar — lista de fichas", () => {
     expect(await screen.findByText("Treino A")).toBeOnTheScreen();
     const nomes = screen.getAllByText(/^Treino [AB]$/).map((t) => t.props.children);
     expect(nomes).toEqual(["Treino A", "Treino B"]);
-    // "Iniciar treino" fica para a Fase 5.
-    expect(screen.getAllByRole("button", { name: "Iniciar treino" })[0]).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Iniciar treino Treino A" })).toBeEnabled();
   });
 
   it("cria ficha pedindo o nome e abre a edição", async () => {

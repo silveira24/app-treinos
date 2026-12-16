@@ -5,7 +5,7 @@ import { ThemedText } from "@/components/ThemedText";
 import type { FaixaReps, FichaBloco, FichaBlocoExercicio, ParametrosBloco } from "@/db";
 import { useAppTheme } from "@/theme";
 
-import { Botao } from "./Botao";
+import { Botao } from "@/components/Botao";
 import { CampoNumero } from "./CampoNumero";
 import { podeMover, tipoBloco, type Direcao } from "./ordem";
 import { validarDescanso, validarReps, validarSeries } from "./validacao";

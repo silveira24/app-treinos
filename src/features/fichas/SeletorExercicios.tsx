@@ -6,7 +6,7 @@ import { ThemedText } from "@/components/ThemedText";
 import { useRepos, type Exercicio } from "@/db";
 import { useAppTheme } from "@/theme";
 
-import { Botao } from "./Botao";
+import { Botao } from "@/components/Botao";
 import { filtrarExercicios } from "./busca";
 
 type Props = {
@@ -62,6 +62,7 @@ export function SeletorExercicios({ titulo, onCancelar, onConfirmar }: Props) {
       >
         <ThemedText variant="title">{titulo}</ThemedText>
         <TextInput
+          testID="buscar-exercicio"
           accessibilityLabel="Buscar exercício"
           placeholder="Buscar por nome ou grupo"
           placeholderTextColor={colors.textMuted}
@@ -91,6 +92,7 @@ export function SeletorExercicios({ titulo, onCancelar, onConfirmar }: Props) {
               const marcado = selecionados.includes(item.id);
               return (
                 <Pressable
+                  testID={`exercicio-${item.id}`}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: marcado }}
                   accessibilityLabel={item.nome}
@@ -124,6 +126,7 @@ export function SeletorExercicios({ titulo, onCancelar, onConfirmar }: Props) {
         <View style={[styles.botoes, { gap: spacing.sm }]}>
           <Botao label="Cancelar" onPress={onCancelar} />
           <Botao
+            testID="confirmar-selecao"
             label={`Adicionar (${selecionados.length})`}
             variante="primario"
             disabled={selecionados.length === 0}

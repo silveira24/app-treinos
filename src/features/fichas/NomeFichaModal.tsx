@@ -4,20 +4,33 @@ import { KeyboardAvoidingView, Modal, Platform, StyleSheet, TextInput, View } fr
 import { ThemedText } from "@/components/ThemedText";
 import { useAppTheme } from "@/theme";
 
-import { Botao } from "./Botao";
+import { Botao } from "@/components/Botao";
 
 type Props = {
   titulo: string;
   valorInicial?: string;
+  /** Rótulo do campo para leitores de tela e testes (padrão: "Nome da ficha"). */
+  rotuloCampo?: string;
+  placeholder?: string;
+  /** Texto do botão de confirmar (padrão: "Salvar"). */
+  rotuloSalvar?: string;
   onCancelar: () => void;
   onSalvar: (nome: string) => void;
 };
 
 /**
- * Janela que pede o nome da ficha (criar ou renomear).
+ * Janela que pede um nome (criar/renomear ficha, iniciar treino vazio).
  * Renderize só quando for mostrar: o estado do campo começa em `valorInicial`.
  */
-export function NomeFichaModal({ titulo, valorInicial = "", onCancelar, onSalvar }: Props) {
+export function NomeFichaModal({
+  titulo,
+  valorInicial = "",
+  rotuloCampo = "Nome da ficha",
+  placeholder = "Ex.: Treino A — Peito e tríceps",
+  rotuloSalvar = "Salvar",
+  onCancelar,
+  onSalvar,
+}: Props) {
   const { colors, spacing, radius } = useAppTheme();
   const [nome, setNome] = useState(valorInicial);
   const valido = nome.trim().length > 0;
@@ -42,8 +55,9 @@ export function NomeFichaModal({ titulo, valorInicial = "", onCancelar, onSalvar
         >
           <ThemedText variant="subtitle">{titulo}</ThemedText>
           <TextInput
-            accessibilityLabel="Nome da ficha"
-            placeholder="Ex.: Treino A — Peito e tríceps"
+            testID="campo-nome"
+            accessibilityLabel={rotuloCampo}
+            placeholder={placeholder}
             placeholderTextColor={colors.textMuted}
             value={nome}
             onChangeText={setNome}
@@ -62,7 +76,13 @@ export function NomeFichaModal({ titulo, valorInicial = "", onCancelar, onSalvar
           />
           <View style={[styles.botoes, { gap: spacing.sm }]}>
             <Botao label="Cancelar" onPress={onCancelar} />
-            <Botao label="Salvar" variante="primario" disabled={!valido} onPress={salvar} />
+            <Botao
+              testID="botao-salvar-nome"
+              label={rotuloSalvar}
+              variante="primario"
+              disabled={!valido}
+              onPress={salvar}
+            />
           </View>
         </View>
       </KeyboardAvoidingView>
