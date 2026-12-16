@@ -156,13 +156,16 @@ Teste manual no celular: pendente (usuário).
 **Pronto quando:** o timer dispara sozinho e acerta o tempo mesmo trocando de tela.
 **Aprende:** timers no React, efeitos, APIs do dispositivo (vibração, keep-awake).
 
-### Fase 7 — Histórico
+### Fase 7 — Histórico ✅
 - Lista de treinos finalizados (data, ficha, duração, volume total)
 - Detalhe do treino com todas as séries, compostos agrupados
 - Apagar um treino do histórico
 
 **Pronto quando:** os treinos feitos aparecem com todos os dados corretos.
 **Aprende:** consultas com agregação (`SUM`, `GROUP BY`), formatação de datas.
+
+**Implementado:** aba Histórico (`src/features/historico/ListaHistorico.tsx`) lista os treinos finalizados, mais recentes primeiro, com data/hora, nome, duração, volume (Σ reps × carga) e nº de séries, recarregando ao focar e com estado vazio; consulta agregada `treinos.listarHistorico()` (LEFT JOIN + `SUM`/`COUNT`/`GROUP BY`, treino sem séries → volume 0). Detalhe `src/app/historico/[id].tsx` → `DetalheTreino.tsx`: resumo, blocos em ordem com compostos agrupados (Bi-set/Tri-set, exercícios A/B), séries (reps × carga) e volume por exercício; apagar com confirmação volta para a lista. Lógica pura em `formato.ts` (data/hora pt-BR sem `Intl`, duração "1h 05min", volume "1.234,5 kg") e `agrupamento.ts`, com testes; testes do repo e das telas em `src/__tests__/historico/` e `src/__tests__/db/treinos-historico-test.ts`. Roteiro Maestro `.maestro/06-historico.yaml`.
+Teste manual no celular: pendente (usuário).
 
 ### Fase 8 — Uso real e polimento
 - Usar o app em treinos reais por 1–2 semanas
