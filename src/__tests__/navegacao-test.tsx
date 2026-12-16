@@ -1,5 +1,24 @@
 import { fireEvent } from "@testing-library/react-native";
 import { renderRouter, screen, testRouter } from "expo-router/testing-library";
+import type { ReactNode } from "react";
+
+import { createTestDb, type TestDb } from "@/db/testing/betterSqliteDb";
+
+// No Jest não há expo-sqlite nativo: o DatabaseProvider usa better-sqlite3 em memória.
+let mockDb: TestDb;
+jest.mock("@/db/DatabaseProvider", () => {
+  const { ReposProvider } = jest.requireActual("@/db/ReposProvider");
+  return {
+    DatabaseProvider: ({ children }: { children: ReactNode }) => (
+      <ReposProvider db={mockDb}>{children}</ReposProvider>
+    ),
+  };
+});
+
+beforeEach(async () => {
+  mockDb = await createTestDb();
+});
+afterEach(() => mockDb.close());
 
 // Usa as rotas reais de src/app (caminho relativo à raiz do projeto).
 const APP_DIR = "./src/app";
@@ -20,7 +39,7 @@ describe("navegação", () => {
 
     await fireEvent.press(screen.getByText("Exercícios"));
 
-    expect(await screen.findByText("O catálogo de exercícios aparecerá aqui.")).toBeOnTheScreen();
+    expect(await screen.findByText(/\d+ exercícios cadastrados/)).toBeOnTheScreen();
     expect(screen).toHavePathname("/exercicios");
   });
 
