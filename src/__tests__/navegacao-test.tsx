@@ -46,7 +46,7 @@ describe("navegação", () => {
   it.each([
     ["/ficha/nova", "Ficha não encontrada."],
     ["/treino", "Nenhum treino em andamento."],
-    ["/historico/42", "Treino: 42"],
+    ["/historico/42", "Treino não encontrado."],
   ])("abre a rota %s fora das abas", async (rota, texto) => {
     await renderRouter(APP_DIR);
     await testRouter.push(rota);
