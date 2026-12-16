@@ -1,33 +1,42 @@
-# (2) Marcar séries de um composto: a próxima série alterna A1 → B1 → A2.
+# (2) Concluir séries: ao terminar o bloco, vai sozinho para o próximo; no
+# composto, a série da vez alterna A1 → B1 → A2.
 appId: host.exp.exponent
 name: Composto alterna entre exercícios
 ---
 - runFlow: comum/iniciar-treino-da-ficha.yaml
 # Bloco 1 (supino): 3 séries em sequência.
 - tapOn:
-    id: "marcar-b1-A1"
-- assertVisible: "Próxima: A2 · Supino reto com barra"
+    id: "concluir-serie"
+- assertVisible: "Série 2 de 3"
 - tapOn:
-    id: "marcar-b1-A2"
-- assertVisible: "Próxima: A3 · Supino reto com barra"
+    id: "timer-pular"
 - tapOn:
-    id: "marcar-b1-A3"
-# Bloco 2 (bi-set): alterna entre rosca (A) e tríceps (B).
-- assertVisible: "Próxima: A1 · Rosca direta com barra"
-- scrollUntilVisible:
-    element:
-      id: "marcar-b2-A1"
-    direction: DOWN
+    id: "concluir-serie"
+- assertVisible: "Série 3 de 3"
 - tapOn:
-    id: "marcar-b2-A1"
-- assertVisible: "Próxima: B1 · Tríceps testa"
+    id: "timer-pular"
+- tapOn:
+    id: "concluir-serie"
+# Bloco 2 (bi-set): abre sozinho e alterna entre rosca (A) e tríceps (B).
+- assertVisible:
+    id: "exercicio-atual"
+    text: "A. Rosca direta com barra"
+- assertVisible: "Série 1 de 3"
+- tapOn:
+    id: "timer-pular"
+- tapOn:
+    id: "concluir-serie"
+- assertVisible:
+    id: "exercicio-atual"
+    text: "B. Tríceps testa"
+- assertNotVisible:
+    id: "timer"
 - takeScreenshot: 02-proxima-B1
-- scrollUntilVisible:
-    element:
-      id: "marcar-b2-B1"
-    direction: DOWN
 - tapOn:
-    id: "marcar-b2-B1"
-- assertVisible: "Próxima: A2 · Rosca direta com barra"
-- assertVisible: "Séries feitas: 5/9"
+    id: "concluir-serie"
+- assertVisible:
+    id: "exercicio-atual"
+    text: "A. Rosca direta com barra"
+- assertVisible: "Série 2 de 3"
+- assertVisible: "Exercícios · 5/9 séries"
 - takeScreenshot: 02-proxima-A2

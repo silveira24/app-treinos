@@ -4,14 +4,13 @@ name: Histórico
 ---
 - runFlow: comum/iniciar-treino-da-ficha.yaml
 - tapOn:
-    id: "marcar-b1-A1"
-- assertVisible: "Séries feitas: 1/9"
-- scrollUntilVisible:
-    element:
-      id: "finalizar-treino"
-    direction: DOWN
+    id: "concluir-serie"
+- assertVisible: "Exercícios · 1/9 séries"
+# "Finalizar" fica no cabeçalho; no Expo Go a engrenagem de ferramentas fica por
+# cima do centro do botão, então toca na metade esquerda dele.
 - tapOn:
-    id: "finalizar-treino"
+    point: "81%,8%"
+- assertVisible: "Finalizar treino\\?"
 - tapOn: "FINALIZAR|Finalizar"
 - extendedWaitUntil:
     visible:

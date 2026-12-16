@@ -1,25 +1,41 @@
-# (1) Iniciar treino a partir de uma ficha criada pelo app.
+# (1) Iniciar treino a partir de uma ficha criada pelo app: a tela mostra só o
+# exercício da vez, o cronômetro e a lista de exercícios.
 appId: host.exp.exponent
 name: Iniciar treino a partir de ficha
 ---
 - runFlow: comum/iniciar-treino-da-ficha.yaml
 - assertVisible: "E2E Peito"
-- assertVisible: "Próxima: A1 · Supino reto com barra"
-- assertVisible: "Séries feitas: 0/9"
-- assertVisible: "Bloco 1"
 - assertVisible:
-    id: "marcar-b1-A1"
+    id: "exercicio-atual"
+    text: "Supino reto com barra"
+- assertVisible: "Série 1 de 3"
+- assertVisible: "Exercícios · 0/9 séries"
+- assertVisible:
+    id: "cronometro"
+- assertVisible:
+    id: "concluir-serie"
+- assertVisible:
+    id: "finalizar-treino"
+- assertNotVisible: "A. Rosca direta com barra"
 - takeScreenshot: 01-treino-iniciado
-- scrollUntilVisible:
-    element:
-      id: "serie-b2-B1"
-    direction: DOWN
-- assertVisible: "Bloco 2 · Bi-set"
+
+# Lista de exercícios: vai para o bi-set.
+- tapOn:
+    id: "abrir-exercicios"
+- assertVisible:
+    id: "folha-exercicios"
+- takeScreenshot: 01-lista-exercicios
+- tapOn:
+    id: "ir-bloco-2"
+- assertVisible:
+    id: "exercicio-atual"
+    text: "A. Rosca direta com barra"
+- assertVisible: "Bi-set com B. Tríceps testa"
 - takeScreenshot: 01-bloco-biset
 
-# Editar o treino do dia: "Editar" no bloco abre a edição do bloco do treino.
+# Editar o treino do dia: "Editar bloco" abre a edição do bloco do treino.
 - tapOn:
-    id: "editar-bloco-2"
+    id: "editar-bloco"
 - extendedWaitUntil:
     visible:
       id: "tela-editar-bloco"
@@ -33,14 +49,16 @@ name: Iniciar treino a partir de ficha
     element:
       id: "salvar-bloco"
     direction: DOWN
-- takeScreenshot: 01-editar-bloco-treino-fim
 - tapOn:
     id: "salvar-bloco"
 - extendedWaitUntil:
-    visible: "Séries feitas: 0/11"
+    visible: "Exercícios · 0/11 séries"
     timeout: 10000
+- assertVisible: "Série 1 de 4"
 
-# "+ Adicionar exercício" no fim do treino: seletor → detalhe → Salvar.
+# "+ Adicionar exercício" na lista: seletor → detalhe → Salvar.
+- tapOn:
+    id: "abrir-exercicios"
 - runFlow:
     file: comum/adicionar-exercicio.yaml
     env:
@@ -48,9 +66,10 @@ name: Iniciar treino a partir de ficha
       BUSCA: "Agachamento"
       NOME: "Agachamento livre"
 - extendedWaitUntil:
-    visible: "Séries feitas: 0/14"
+    visible: "Exercícios · 0/14 séries"
     timeout: 10000
-- scrollUntilVisible:
-    element: "Bloco 3"
-    direction: DOWN
+- tapOn:
+    id: "abrir-exercicios"
+- assertVisible:
+    id: "ir-bloco-3"
 - takeScreenshot: 01-exercicio-adicionado-ao-treino

@@ -5,7 +5,7 @@
 appId: host.exp.exponent
 ---
 - extendedWaitUntil:
-    visible: "Continue|\\+ Nova ficha|Séries feitas.*"
+    visible: "Continue|\\+ Nova ficha|Exercícios · .*"
     timeout: 240000
 - runFlow:
     when:

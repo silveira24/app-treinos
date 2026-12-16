@@ -1,22 +1,24 @@
-# (4) Fechar o app no meio do treino e reabrir: o treino é retomado com as séries marcadas.
+# (4) Fechar o app no meio do treino e reabrir: o treino é retomado na série
+# pendente, com as séries feitas guardadas.
 appId: host.exp.exponent
 name: Retomar treino após fechar o app
 ---
 - runFlow: comum/iniciar-treino-da-ficha.yaml
-# Carga de 2 kg na primeira série (4 × +0,5) e marca duas séries.
+# Carga de 2 kg na primeira série (4 × +0,5) e conclui duas séries.
 - tapOn:
-    id: "carga-mais-b1-A1"
+    id: "carga-mais"
 - tapOn:
-    id: "carga-mais-b1-A1"
+    id: "carga-mais"
 - tapOn:
-    id: "carga-mais-b1-A1"
+    id: "carga-mais"
 - tapOn:
-    id: "carga-mais-b1-A1"
+    id: "carga-mais"
 - tapOn:
-    id: "marcar-b1-A1"
+    id: "concluir-serie"
+- assertVisible: "Série 2 de 3"
 - tapOn:
-    id: "marcar-b1-A2"
-- assertVisible: "Séries feitas: 2/9"
+    id: "concluir-serie"
+- assertVisible: "Exercícios · 2/9 séries"
 - takeScreenshot: 04-antes-de-fechar
 
 # Mata o Expo Go e reabre o projeto pelo deep link.
@@ -26,14 +28,14 @@ name: Retomar treino após fechar o app
     visible:
       id: "tela-treino"
     timeout: 20000
-- assertVisible: "Séries feitas: 2/9"
-- assertVisible: "Próxima: A3 · Supino reto com barra"
+- assertVisible: "Exercícios · 2/9 séries"
 - assertVisible:
-    id: "feita-b1-A1"
-    text: "12 reps × 2 kg"
+    id: "exercicio-atual"
+    text: "Supino reto com barra"
+- assertVisible: "Série 3 de 3"
 - assertVisible:
-    id: "feita-b1-A2"
-    text: "12 reps × 2 kg"
+    id: "carga"
+    text: "2"
 - takeScreenshot: 04-retomado
 
 # Voltando para a aba Treinar aparece o cartão de treino em andamento.
@@ -48,4 +50,4 @@ name: Retomar treino após fechar o app
     visible:
       id: "tela-treino"
     timeout: 10000
-- assertVisible: "Séries feitas: 2/9"
+- assertVisible: "Exercícios · 2/9 séries"
