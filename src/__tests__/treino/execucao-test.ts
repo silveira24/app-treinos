@@ -4,7 +4,10 @@ import {
   ordemDoBloco,
   ordemDoTreino,
   progresso,
+  progressoDoBloco,
+  proximaDoBloco,
   proximaPendente,
+  proximoBlocoPendente,
   rotuloSerie,
   type PassoExecucao,
 } from "@/features/treino/execucao";
@@ -86,5 +89,38 @@ describe("rótulos", () => {
     expect([0, 1, 2].map(letraExercicio)).toEqual(["A", "B", "C"]);
     expect(rotuloSerie(1, 3)).toBe("B3");
     expect(chaveSerie(5, 2)).toBe("5:2");
+  });
+});
+
+describe("navegação por bloco", () => {
+  const b0 = { series: 2, exercicios: [{ id: 1 }] };
+  const b1 = { series: 2, exercicios: [{ id: 2 }, { id: 3 }] };
+  const b2 = { series: 1, exercicios: [{ id: 4 }] };
+  const blocos = [b0, b1, b2];
+
+  it("proximaDoBloco segue a ordem do bloco (alterna no composto) e é null quando completo", () => {
+    const feitas = new Set([chaveSerie(2, 1)]);
+    const p = proximaDoBloco(b1, 1, feitas)!;
+    expect(rotuloSerie(p.exercicioIndice, p.numero)).toBe("B1");
+    expect(p.blocoIndice).toBe(1);
+    expect(proximaDoBloco(b0, 0, new Set([chaveSerie(1, 1), chaveSerie(1, 2)]))).toBeNull();
+  });
+
+  it("progressoDoBloco conta só as séries do bloco", () => {
+    const feitas = new Set([chaveSerie(1, 1), chaveSerie(2, 1), chaveSerie(3, 1)]);
+    expect(progressoDoBloco(b1, feitas)).toEqual({ feitas: 2, total: 4 });
+  });
+
+  it("proximoBlocoPendente vai para o seguinte, volta ao começo e ignora o atual", () => {
+    expect(proximoBlocoPendente(blocos, 0, new Set())).toBe(1);
+    // Bloco 1 completo: pula para o 2.
+    const b1Feito = new Set([chaveSerie(2, 1), chaveSerie(3, 1), chaveSerie(2, 2), chaveSerie(3, 2)]);
+    expect(proximoBlocoPendente(blocos, 0, b1Feito)).toBe(2);
+    // Do último, volta ao começo (bloco pulado).
+    expect(proximoBlocoPendente(blocos, 2, new Set())).toBe(0);
+    // Só o atual tem pendências: null.
+    const tudoMenosB2 = new Set([...b1Feito, chaveSerie(1, 1), chaveSerie(1, 2)]);
+    expect(proximoBlocoPendente(blocos, 2, tudoMenosB2)).toBeNull();
+    expect(proximoBlocoPendente([], 0, new Set())).toBeNull();
   });
 });

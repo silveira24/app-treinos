@@ -95,3 +95,16 @@ export function iniciaDescanso(bloco: BlocoExecucao, treinoBlocoExercicioId: num
   const seguinte = passos[i + 1];
   return !seguinte || seguinte.numero !== numero;
 }
+
+/**
+ * Duração decorrida para o cronômetro do treino: "mm:ss" abaixo de 1 h e
+ * "h:mm:ss" a partir dela (arredonda para baixo: 59,9 s mostram 00:59).
+ */
+export function formatarDuracao(ms: number): string {
+  const total = Math.floor(Math.max(0, ms) / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const mmss = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  return h > 0 ? `${h}:${mmss}` : mmss;
+}

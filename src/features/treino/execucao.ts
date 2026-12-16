@@ -79,3 +79,46 @@ export function progresso(
     feitas: ordem.filter((p) => feitas.has(chaveSerie(p.treinoBlocoExercicioId, p.numero))).length,
   };
 }
+
+/** Se todas as séries do passo já foram feitas. */
+function feito(p: PassoExecucao, feitas: ReadonlySet<string>): boolean {
+  return feitas.has(chaveSerie(p.treinoBlocoExercicioId, p.numero));
+}
+
+/**
+ * Próxima série pendente DENTRO de um bloco (na ordem do bloco, que alterna num
+ * composto). `null` quando o bloco está completo (ou não tem séries).
+ */
+export function proximaDoBloco(
+  bloco: BlocoExecucao,
+  blocoIndice: number,
+  feitas: ReadonlySet<string>,
+): PassoExecucao | null {
+  return ordemDoBloco(bloco, blocoIndice).find((p) => !feito(p, feitas)) ?? null;
+}
+
+/** Quantas séries o bloco tem e quantas já foram feitas. */
+export function progressoDoBloco(
+  bloco: BlocoExecucao,
+  feitas: ReadonlySet<string>,
+): { feitas: number; total: number } {
+  return progresso([bloco], feitas);
+}
+
+/**
+ * Índice do próximo bloco com série pendente depois de `depoisDe` (índice do
+ * bloco atual). Se não houver depois, procura do começo (blocos pulados).
+ * Nunca devolve o próprio `depoisDe`; `null` se nenhum outro bloco tem pendências.
+ */
+export function proximoBlocoPendente(
+  blocos: BlocoExecucao[],
+  depoisDe: number,
+  feitas: ReadonlySet<string>,
+): number | null {
+  const n = blocos.length;
+  for (let passo = 1; passo < n; passo++) {
+    const i = (depoisDe + passo) % n;
+    if (proximaDoBloco(blocos[i], i, feitas)) return i;
+  }
+  return null;
+}

@@ -1,5 +1,6 @@
 import {
   ajustar,
+  formatarDuracao,
   formatarTempo,
   iniciaDescanso,
   iniciar,
@@ -120,5 +121,15 @@ describe("quando marcar série inicia o descanso", () => {
 
   it("série que não é do bloco não inicia", () => {
     expect(iniciaDescanso(biset, 99, 1)).toBe(false);
+  });
+});
+
+describe("formatarDuracao", () => {
+  it("mm:ss abaixo de 1 h e h:mm:ss depois, arredondando para baixo", () => {
+    expect(formatarDuracao(0)).toBe("00:00");
+    expect(formatarDuracao(59_900)).toBe("00:59");
+    expect(formatarDuracao(23 * 60_000 + 41_000)).toBe("23:41");
+    expect(formatarDuracao(3_600_000 + 5 * 60_000 + 7_000)).toBe("1:05:07");
+    expect(formatarDuracao(-5)).toBe("00:00");
   });
 });
