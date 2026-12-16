@@ -1,3 +1,4 @@
+import { useKeepAwake } from "expo-keep-awake";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { Alert, ScrollView, StyleSheet, View } from "react-native";
@@ -20,6 +21,9 @@ import { ajustarCarga, ajustarReps, formatarCarga, lerCarga } from "./carga";
 import { chaveSerie, progresso, proximaPendente, rotuloSerie } from "./execucao";
 import type { Rascunho } from "./LinhaSerie";
 import { referenciaSerie } from "./referencia";
+import { iniciaDescanso } from "./timer";
+import { TimerDescanso } from "./TimerDescanso";
+import { useTimer } from "./TimerProvider";
 
 /** Onde os exercícios escolhidos no seletor vão parar. */
 type Destino = { tipo: "novoBloco" } | { tipo: "bloco"; blocoId: number } | null;
@@ -48,10 +52,13 @@ function seriesFeitas(t: TreinoCompleto): Set<string> {
 /**
  * Tela do treino em andamento: blocos em ordem, séries na ordem de execução
  * (alternando num composto), marcar/desmarcar série (salva na hora), alterar o
- * treino do dia, finalizar e descartar.
+ * treino do dia, finalizar e descartar. Marcar série dispara o timer de
+ * descanso (num composto, só ao fim da rodada); a tela fica ligada enquanto aberta.
  */
 export function TelaTreino() {
+  useKeepAwake();
   const { treinos } = useRepos();
+  const timer = useTimer();
   const { colors, spacing } = useAppTheme();
   // undefined = carregando; null = nenhum treino em andamento.
   const [treino, setTreino] = useState<TreinoCompleto | null | undefined>(undefined);
@@ -177,6 +184,8 @@ export function TelaTreino() {
       }
       executar(async () => {
         await treinos.registrarSerie({ treinoBlocoExercicioId: e.id, numero, reps: v.reps, cargaKg });
+        const bloco = t.blocos.find((b) => b.exercicios.some((x) => x.id === e.id));
+        if (bloco && iniciaDescanso(bloco, e.id, numero)) timer.iniciar(bloco.descansoSeg);
         setRascunhos((rs) => {
           const resto = { ...rs };
           delete resto[chave];
@@ -239,6 +248,7 @@ export function TelaTreino() {
         text: "Finalizar",
         onPress: async () => {
           await executar(() => treinos.finalizar(t.id));
+          timer.pular();
           voltar();
         },
       },
@@ -253,6 +263,7 @@ export function TelaTreino() {
         style: "destructive",
         onPress: async () => {
           await executar(() => treinos.apagar(t.id));
+          timer.pular();
           voltar();
         },
       },
@@ -263,7 +274,7 @@ export function TelaTreino() {
     <>
       <Stack.Title>{t.nome}</Stack.Title>
       <View testID="tela-treino" style={[styles.flex, { backgroundColor: colors.background }]}>
-        {/* Resumo fixo no topo: sempre mostra a próxima série e o progresso. */}
+        {/* Resumo fixo no topo: sempre mostra o timer de descanso, a próxima série e o progresso. */}
         <View
           style={{
             backgroundColor: colors.surface,
@@ -274,6 +285,7 @@ export function TelaTreino() {
             gap: spacing.xs,
           }}
         >
+          <TimerDescanso />
           <ThemedText testID="proxima-serie" style={{ color: colors.primary, fontWeight: "600" }}>
             {textoProxima()}
           </ThemedText>
