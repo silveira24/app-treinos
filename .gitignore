@@ -47,3 +47,6 @@ example
 
 # testes de ponta a ponta (Maestro)
 e2e-artifacts/
+
+# banco inicial com dados reais (migração do Expo Go): vai no build, nunca no git
+/assets/db/

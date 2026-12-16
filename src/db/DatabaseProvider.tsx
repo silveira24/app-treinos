@@ -6,11 +6,15 @@ import { Carregando } from "@/components/Carregando";
 import { TelaErro } from "@/components/TelaErro";
 import { useAppTheme } from "@/theme";
 
+import { BANCO_INICIAL_ASSET_ID } from "./bancoInicial";
 import { createExpoDb } from "./expoDb";
 import { ReposProvider } from "./ReposProvider";
 import { prepararBanco } from "./setup";
 
 export const DATABASE_NAME = "treinos.db";
+
+// Sem forceOverwrite: só copia o banco inicial se o aparelho ainda não tiver o treinos.db.
+const assetSource = BANCO_INICIAL_ASSET_ID === undefined ? undefined : { assetId: BANCO_INICIAL_ASSET_ID };
 
 /** Roda antes de qualquer tela: WAL, chaves estrangeiras, migrações e seed. */
 async function onInit(sqlite: SQLiteDatabase) {
@@ -67,7 +71,13 @@ export function DatabaseProvider({ children }: { children: ReactNode }) {
   // pronto; enquanto isso, o "carregando" cobre a tela.
   return (
     <View style={[styles.flex, { backgroundColor: colors.background }]}>
-      <SQLiteProvider key={tentativa} databaseName={DATABASE_NAME} onInit={onInit} onError={onError}>
+      <SQLiteProvider
+        key={tentativa}
+        databaseName={DATABASE_NAME}
+        assetSource={assetSource}
+        onInit={onInit}
+        onError={onError}
+      >
         <ExpoReposProvider onPronto={marcarPronto}>{children}</ExpoReposProvider>
       </SQLiteProvider>
       {!pronto && (
