@@ -156,9 +156,8 @@ describe("detalhe da ficha", () => {
     await abrirFicha(ficha.id);
 
     const lista = await screen.findByTestId("lista-arrastavel");
-    const blocos = await repos.fichas.listarBlocos(ficha.id);
     // Simula soltar o 1º bloco na última posição.
-    await fireEvent(lista, "dragEnd", { data: [blocos[1], blocos[2], blocos[0]], from: 0, to: 2 });
+    await fireEvent(lista, "reorder", { from: 0, to: 2 });
 
     await waitFor(async () => expect(await estrutura(ficha.id)).toEqual([[b.nome], [c.nome], [a.nome]]));
     expect(await within(await screen.findByTestId("bloco-1")).findByText(b.nome)).toBeOnTheScreen();

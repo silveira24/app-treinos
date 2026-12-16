@@ -1,7 +1,11 @@
 import { router, Stack } from "expo-router";
 import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import DraggableFlatList, { ScaleDecorator } from "react-native-draggable-flatlist";
+import ReorderableList, {
+  reorderItems,
+  useIsActive,
+  useReorderableDrag,
+} from "react-native-reorderable-list";
 
 import { Botao } from "@/components/Botao";
 import { Carregando } from "@/components/Carregando";
@@ -60,7 +64,9 @@ export function DetalheFicha({ fichaId }: { fichaId: number }) {
   }
   const blocos = ordemLocal ?? ficha.blocos;
 
-  async function reordenar(nova: FichaBloco[]) {
+  async function reordenar(from: number, to: number) {
+    if (from === to) return;
+    const nova = reorderItems(blocos, from, to);
     setOrdemLocal(nova);
     await tentar(() =>
       fichas.reordenarBlocos(
@@ -115,7 +121,7 @@ export function DetalheFicha({ fichaId }: { fichaId: number }) {
   );
 
   const rodape = (
-    <View style={{ gap: spacing.md, marginTop: spacing.md }}>
+    <View style={{ gap: spacing.md, marginTop: spacing.md - spacing.sm }}>
       <Botao
         testID="ficha-adicionar-exercicio"
         label="+ Adicionar exercício"
@@ -153,32 +159,24 @@ export function DetalheFicha({ fichaId }: { fichaId: number }) {
     <>
       <Stack.Title>{ficha.nome}</Stack.Title>
       <View testID="tela-ficha" style={[styles.flex, { backgroundColor: colors.background }]}>
-        <DraggableFlatList
+        <ReorderableList
+          testID="lista-arrastavel"
           data={blocos}
           keyExtractor={(b) => String(b.id)}
-          containerStyle={styles.flex}
+          style={styles.flex}
           contentContainerStyle={{ padding: spacing.md, paddingBottom: 48 }}
           ListHeaderComponent={cabecalho}
           ListFooterComponent={rodape}
-          ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
-          onDragEnd={({ data, from, to }) => {
-            if (from !== to) reordenar(data);
-          }}
-          renderItem={({ item, drag, isActive, getIndex }) => {
-            const numero = (getIndex() ?? 0) + 1;
-            return (
-              <ScaleDecorator activeScale={1.03}>
-                <CartaoBloco
-                  bloco={item}
-                  numero={numero}
-                  ativo={isActive}
-                  onPress={() => abrirEdicaoBloco("ficha", item.id)}
-                  onLongPress={drag}
-                  onComposto={() => abrirSeletor({ contexto: "ficha", donoId: fichaId, blocoId: item.id })}
-                />
-              </ScaleDecorator>
-            );
-          }}
+          shouldUpdateActiveItem
+          onReorder={({ from, to }) => reordenar(from, to)}
+          renderItem={({ item, index }) => (
+            <ItemBloco
+              bloco={item}
+              numero={index + 1}
+              onPress={() => abrirEdicaoBloco("ficha", item.id)}
+              onComposto={() => abrirSeletor({ contexto: "ficha", donoId: fichaId, blocoId: item.id })}
+            />
+          )}
         />
       </View>
       {renomeando && (
@@ -190,6 +188,40 @@ export function DetalheFicha({ fichaId }: { fichaId: number }) {
         />
       )}
     </>
+  );
+}
+
+/**
+ * Um cartão da lista arrastável. Fica num componente próprio porque os ganchos
+ * da lista (`useReorderableDrag`, `useIsActive`) só funcionam dentro do item.
+ * O espaço entre cartões é margem do próprio item (e não `ItemSeparatorComponent`)
+ * para que todo cartão tenha a mesma altura medida ao arrastar.
+ */
+function ItemBloco({
+  bloco,
+  numero,
+  onPress,
+  onComposto,
+}: {
+  bloco: FichaBloco;
+  numero: number;
+  onPress: () => void;
+  onComposto: () => void;
+}) {
+  const { spacing } = useAppTheme();
+  const drag = useReorderableDrag();
+  const ativo = useIsActive();
+  return (
+    <View style={{ marginBottom: spacing.sm }}>
+      <CartaoBloco
+        bloco={bloco}
+        numero={numero}
+        ativo={ativo}
+        onPress={onPress}
+        onLongPress={drag}
+        onComposto={onComposto}
+      />
+    </View>
   );
 }
 
