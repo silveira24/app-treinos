@@ -75,7 +75,7 @@ Cada fase termina com algo visível no celular. Executar em ordem; só avançar 
 ### Fase 0 — Setup ✅
 Expo SDK 58 + TypeScript + Expo Router rodando no celular pelo Expo Go.
 
-### Fase 1 — Navegação e estrutura
+### Fase 1 — Navegação e estrutura ✅
 - Organizar `src/`: `app/` (só telas), `components/`, `db/`, `features/` (ou similar)
 - Abas inferiores: **Treinar**, **Histórico**, **Exercícios**, com telas placeholder
 - Rotas fora das abas (placeholders): editar ficha, treino em andamento, detalhe do histórico
@@ -86,6 +86,9 @@ Expo SDK 58 + TypeScript + Expo Router rodando no celular pelo Expo Go.
 
 **Pronto quando:** dá para navegar por todas as telas vazias no celular e o checklist de pronto passa.
 **Aprende:** Expo Router (layouts, `Tabs`, `Stack`, rotas dinâmicas), estrutura de projeto, testes com Jest.
+
+**Implementado:** abas Treinar/Histórico/Exercícios em `src/app/(tabs)/`, rotas `ficha/[id]`, `treino` e `historico/[id]` no Stack raiz; tema claro/escuro em `src/theme/`; componentes base em `src/components/`; teste de navegação com `renderRouter` em `src/__tests__/`. Verificação: `npx tsc --noEmit`, `npx expo lint`, `npm test`, `npm run check:bundle`.
+Teste manual no celular: pendente (usuário).
 
 ### Fase 2 — Banco de dados
 - Instalar `expo-sqlite` (com `npx expo install`)
