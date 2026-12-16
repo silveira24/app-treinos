@@ -52,7 +52,9 @@ export function SeletorExercicios({ titulo, onCancelar, onConfirmar }: Props) {
           {
             backgroundColor: colors.background,
             paddingTop: insets.top + spacing.md,
-            paddingBottom: insets.bottom + spacing.md,
+            // No Android (edge-to-edge) o inset de baixo inclui o teclado aberto, que já
+            // encolhe a janela: sem limite, a lista some enquanto se digita a busca.
+            paddingBottom: Math.min(insets.bottom, 48) + spacing.md,
             paddingHorizontal: spacing.md,
             gap: spacing.md,
           },
