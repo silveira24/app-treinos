@@ -90,7 +90,7 @@ Expo SDK 58 + TypeScript + Expo Router rodando no celular pelo Expo Go.
 **Implementado:** abas Treinar/Histórico/Exercícios em `src/app/(tabs)/`, rotas `ficha/[id]`, `treino` e `historico/[id]` no Stack raiz; tema claro/escuro em `src/theme/`; componentes base em `src/components/`; teste de navegação com `renderRouter` em `src/__tests__/`. Verificação: `npx tsc --noEmit`, `npx expo lint`, `npm test`, `npm run check:bundle`.
 Teste manual no celular: pendente (usuário).
 
-### Fase 2 — Banco de dados
+### Fase 2 — Banco de dados ✅
 - Instalar `expo-sqlite` (com `npx expo install`)
 - Sistema de migrações versionado (versão do schema guardada no próprio banco)
 - Criar o schema acima, com chaves estrangeiras e índices
@@ -101,6 +101,9 @@ Teste manual no celular: pendente (usuário).
 
 **Pronto quando:** o app abre, cria o banco e mostra a contagem de exercícios do seed numa tela; migrações e repositórios cobertos por testes.
 **Aprende:** SQLite no celular, migrações, modelagem relacional, async no React, inversão de dependência.
+
+**Implementado:** interface `Db` em `src/db/types.ts` (expo-sqlite: `src/db/expoDb.ts`; better-sqlite3 para testes: `src/db/testing/betterSqliteDb.ts`); migrações versionadas por `PRAGMA user_version` em `src/db/migrations.ts`; seed de 31 exercícios (uma vez, marcador em `app_meta`) em `src/db/seed.ts`; repositórios `exercicios`/`fichas`/`treinos` em `src/db/repos/`; `DatabaseProvider` + `useRepos()` em `src/db/`, ligado em `src/app/_layout.tsx`; aba Exercícios mostra a contagem. Datas em INTEGER epoch ms (`Date.now()`); ids `INTEGER PRIMARY KEY`. Testes de banco em `src/__tests__/db/`.
+Teste manual no celular: pendente (usuário).
 
 ### Fase 3 — Catálogo de exercícios
 - Lista agrupada por grupo muscular, com busca
