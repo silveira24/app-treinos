@@ -1,3 +1,10 @@
+import {
+  agruparComProximo as agruparGrupos,
+  desagrupar,
+  inserirDepois,
+  mover,
+  type Direcao,
+} from "../../features/fichas/ordem";
 import type { Db } from "../types";
 
 export type Ficha = { id: number; nome: string };
@@ -23,6 +30,8 @@ export type FichaBloco = {
 export type FichaCompleta = Ficha & { blocos: FichaBloco[] };
 
 export type NovoBlocoExercicio = { exercicioId: number; repsMin: number; repsMax: number };
+export type ParametrosBloco = { series: number; descansoSeg: number };
+export type FaixaReps = { repsMin: number; repsMax: number };
 export type NovoBloco = {
   series: number;
   descansoSeg: number;
@@ -42,6 +51,67 @@ type ExRow = {
 };
 
 export function fichasRepo(db: Db) {
+  // ---- auxiliares (sempre chamados dentro de transação) ----
+
+  async function blocoOuErro(blocoId: number): Promise<BlocoRow> {
+    const b = await db.get<BlocoRow>(
+      "SELECT id, ficha_id, ordem, series, descanso_seg FROM ficha_blocos WHERE id = ?",
+      [blocoId],
+    );
+    if (!b) throw new Error(`Bloco ${blocoId} não encontrado.`);
+    return b;
+  }
+
+  async function exercicioDoBlocoOuErro(
+    blocoExercicioId: number,
+  ): Promise<{ id: number; ficha_bloco_id: number }> {
+    const e = await db.get<{ id: number; ficha_bloco_id: number }>(
+      "SELECT id, ficha_bloco_id FROM ficha_bloco_exercicios WHERE id = ?",
+      [blocoExercicioId],
+    );
+    if (!e) throw new Error(`Exercício do bloco ${blocoExercicioId} não encontrado.`);
+    return e;
+  }
+
+  async function idsBlocos(fichaId: number): Promise<number[]> {
+    const rows = await db.all<{ id: number }>(
+      "SELECT id FROM ficha_blocos WHERE ficha_id = ? ORDER BY ordem, id",
+      [fichaId],
+    );
+    return rows.map((r) => r.id);
+  }
+
+  async function idsExercicios(blocoId: number): Promise<number[]> {
+    const rows = await db.all<{ id: number }>(
+      "SELECT id FROM ficha_bloco_exercicios WHERE ficha_bloco_id = ? ORDER BY ordem, id",
+      [blocoId],
+    );
+    return rows.map((r) => r.id);
+  }
+
+  /** Grava `ordem` = posição na lista (0, 1, 2...), mantendo a ordem contígua. */
+  async function gravarOrdemBlocos(ids: number[]): Promise<void> {
+    for (const [i, id] of ids.entries()) {
+      await db.run("UPDATE ficha_blocos SET ordem = ? WHERE id = ?", [i, id]);
+    }
+  }
+
+  /** Põe os exercícios no bloco, com `ordem` = posição na lista. */
+  async function gravarExerciciosDoBloco(blocoId: number, ids: number[]): Promise<void> {
+    for (const [i, id] of ids.entries()) {
+      await db.run("UPDATE ficha_bloco_exercicios SET ficha_bloco_id = ?, ordem = ? WHERE id = ?", [
+        blocoId,
+        i,
+        id,
+      ]);
+    }
+  }
+
+  async function apagarBlocoERenumerar(bloco: BlocoRow): Promise<void> {
+    await db.run("DELETE FROM ficha_blocos WHERE id = ?", [bloco.id]);
+    await gravarOrdemBlocos(await idsBlocos(bloco.ficha_id));
+  }
+
   async function listarBlocos(fichaId: number): Promise<FichaBloco[]> {
     const blocos = await db.all<BlocoRow>(
       `SELECT id, ficha_id, ordem, series, descanso_seg FROM ficha_blocos
@@ -135,8 +205,125 @@ export function fichasRepo(db: Db) {
       });
     },
 
-    async removerBloco(blocoId: number): Promise<void> {
-      await db.run("DELETE FROM ficha_blocos WHERE id = ?", [blocoId]);
+    /** Remove o bloco (e seus exercícios, CASCADE) e renumera os demais. */
+    removerBloco(blocoId: number): Promise<void> {
+      return db.transaction(async () => {
+        await apagarBlocoERenumerar(await blocoOuErro(blocoId));
+      });
+    },
+
+    /** Altera séries e descanso do bloco. */
+    async atualizarBloco(blocoId: number, p: ParametrosBloco): Promise<void> {
+      const r = await db.run("UPDATE ficha_blocos SET series = ?, descanso_seg = ? WHERE id = ?", [
+        p.series,
+        p.descansoSeg,
+        blocoId,
+      ]);
+      if (r.changes === 0) throw new Error(`Bloco ${blocoId} não encontrado.`);
+    },
+
+    /** Troca o bloco de lugar com o vizinho (-1 = sobe, +1 = desce). */
+    moverBloco(blocoId: number, direcao: Direcao): Promise<void> {
+      return db.transaction(async () => {
+        const bloco = await blocoOuErro(blocoId);
+        const ids = await idsBlocos(bloco.ficha_id);
+        await gravarOrdemBlocos(mover(ids, ids.indexOf(blocoId), direcao));
+      });
+    },
+
+    /** Adiciona um exercício no fim do bloco (bloco com 2+ vira composto). Retorna o id. */
+    adicionarExercicioAoBloco(blocoId: number, ex: NovoBlocoExercicio): Promise<number> {
+      return db.transaction(async () => {
+        await blocoOuErro(blocoId);
+        const ordem = (await idsExercicios(blocoId)).length;
+        const r = await db.run(
+          `INSERT INTO ficha_bloco_exercicios
+             (ficha_bloco_id, exercicio_id, ordem, reps_min, reps_max) VALUES (?, ?, ?, ?, ?)`,
+          [blocoId, ex.exercicioId, ordem, ex.repsMin, ex.repsMax],
+        );
+        return r.lastInsertRowId;
+      });
+    },
+
+    /** Altera a faixa de reps de um exercício do bloco. */
+    async atualizarExercicioDoBloco(blocoExercicioId: number, faixa: FaixaReps): Promise<void> {
+      const r = await db.run(
+        "UPDATE ficha_bloco_exercicios SET reps_min = ?, reps_max = ? WHERE id = ?",
+        [faixa.repsMin, faixa.repsMax, blocoExercicioId],
+      );
+      if (r.changes === 0) throw new Error(`Exercício do bloco ${blocoExercicioId} não encontrado.`);
+    },
+
+    /** Remove o exercício do bloco. Se era o único, o bloco inteiro é removido. */
+    removerExercicioDoBloco(blocoExercicioId: number): Promise<void> {
+      return db.transaction(async () => {
+        const ex = await exercicioDoBlocoOuErro(blocoExercicioId);
+        const ids = await idsExercicios(ex.ficha_bloco_id);
+        if (ids.length === 1) {
+          await apagarBlocoERenumerar(await blocoOuErro(ex.ficha_bloco_id));
+          return;
+        }
+        await db.run("DELETE FROM ficha_bloco_exercicios WHERE id = ?", [blocoExercicioId]);
+        await gravarExerciciosDoBloco(
+          ex.ficha_bloco_id,
+          ids.filter((id) => id !== blocoExercicioId),
+        );
+      });
+    },
+
+    /** Troca o exercício de lugar com o vizinho dentro do bloco (-1 = sobe, +1 = desce). */
+    moverExercicioNoBloco(blocoExercicioId: number, direcao: Direcao): Promise<void> {
+      return db.transaction(async () => {
+        const ex = await exercicioDoBlocoOuErro(blocoExercicioId);
+        const ids = await idsExercicios(ex.ficha_bloco_id);
+        await gravarExerciciosDoBloco(
+          ex.ficha_bloco_id,
+          mover(ids, ids.indexOf(blocoExercicioId), direcao),
+        );
+      });
+    },
+
+    /**
+     * Junta o bloco com o seguinte, formando um composto. Os exercícios do seguinte
+     * vão para o fim; séries e descanso do primeiro são mantidos.
+     */
+    agruparComProximo(blocoId: number): Promise<void> {
+      return db.transaction(async () => {
+        const bloco = await blocoOuErro(blocoId);
+        const ids = await idsBlocos(bloco.ficha_id);
+        const proximo = ids[ids.indexOf(blocoId) + 1];
+        if (proximo === undefined) throw new Error("Não há bloco seguinte para agrupar.");
+        const [juntos] = agruparGrupos(
+          [await idsExercicios(blocoId), await idsExercicios(proximo)],
+          0,
+        );
+        await gravarExerciciosDoBloco(blocoId, juntos);
+        await apagarBlocoERenumerar(await blocoOuErro(proximo));
+      });
+    },
+
+    /**
+     * Separa um exercício de um bloco composto num bloco próprio, logo depois
+     * do original (com as mesmas séries e descanso). Retorna o id do novo bloco.
+     */
+    desagruparExercicio(blocoExercicioId: number): Promise<number> {
+      return db.transaction(async () => {
+        const ex = await exercicioDoBlocoOuErro(blocoExercicioId);
+        const bloco = await blocoOuErro(ex.ficha_bloco_id);
+        const exs = await idsExercicios(bloco.id);
+        if (exs.length < 2) throw new Error("Só dá para separar exercício de bloco composto.");
+        const [resto, separado] = desagrupar([exs], 0, exs.indexOf(blocoExercicioId));
+        const blocos = await idsBlocos(bloco.ficha_id);
+        const r = await db.run(
+          "INSERT INTO ficha_blocos (ficha_id, ordem, series, descanso_seg) VALUES (?, ?, ?, ?)",
+          [bloco.ficha_id, blocos.length, bloco.series, bloco.descanso_seg],
+        );
+        const novoId = r.lastInsertRowId;
+        await gravarExerciciosDoBloco(novoId, separado);
+        await gravarExerciciosDoBloco(bloco.id, resto);
+        await gravarOrdemBlocos(inserirDepois(blocos, blocos.indexOf(bloco.id), novoId));
+        return novoId;
+      });
     },
   };
 }

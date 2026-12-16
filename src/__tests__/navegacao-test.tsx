@@ -28,7 +28,7 @@ describe("navegação", () => {
     await renderRouter(APP_DIR);
 
     expect(screen).toHavePathname("/");
-    expect(screen.getByText("Suas fichas de treino aparecerão aqui.")).toBeOnTheScreen();
+    expect(await screen.findByText(/Nenhuma ficha ainda/)).toBeOnTheScreen();
     expect(screen.getAllByText("Treinar").length).toBeGreaterThan(0);
     expect(screen.getByText("Histórico")).toBeOnTheScreen();
     expect(screen.getByText("Exercícios")).toBeOnTheScreen();
@@ -44,7 +44,7 @@ describe("navegação", () => {
   });
 
   it.each([
-    ["/ficha/nova", "Ficha: nova"],
+    ["/ficha/nova", "Ficha não encontrada."],
     ["/treino", "Nenhum treino em andamento."],
     ["/historico/42", "Treino: 42"],
   ])("abre a rota %s fora das abas", async (rota, texto) => {
@@ -53,14 +53,5 @@ describe("navegação", () => {
 
     expect(screen).toHavePathname(rota);
     expect(await screen.findByText(texto)).toBeOnTheScreen();
-  });
-
-  it("navega da aba Treinar para a edição de ficha pelo botão", async () => {
-    await renderRouter(APP_DIR);
-
-    await fireEvent.press(screen.getByText("Editar ficha (exemplo)"));
-
-    expect(await screen.findByText("Ficha: nova")).toBeOnTheScreen();
-    expect(screen).toHavePathname("/ficha/nova");
   });
 });

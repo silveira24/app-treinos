@@ -115,7 +115,7 @@ Teste manual no celular: pendente (usuário).
 **Implementado:** aba Exercícios com `SectionList` agrupada por grupo muscular, busca sem acento/maiúsculas e recarga com `useFocusEffect` (`src/features/exercicios/ListaExercicios.tsx`); formulário modal `src/app/exercicio/[id].tsx` (`novo` cria) com validação, aviso de nome duplicado e apagar bloqueado se em ficha/histórico; lógica pura em `src/features/exercicios/catalogo.ts`. Testes em `src/__tests__/exercicios/`.
 Teste manual no celular: pendente (usuário).
 
-### Fase 4 — Fichas
+### Fase 4 — Fichas ✅
 - Aba Treinar lista as fichas; criar, renomear, apagar
 - Editar ficha: adicionar blocos, escolher exercício(s) do catálogo, definir séries, descanso e reps mín–máx por exercício
 - Agrupar/desagrupar exercícios em composto
@@ -123,6 +123,9 @@ Teste manual no celular: pendente (usuário).
 
 **Pronto quando:** dá para montar as suas fichas reais, incluindo compostos.
 **Aprende:** formulários aninhados, estado de edição, modais/seletores.
+
+**Implementado:** aba Treinar lista fichas (criar/renomear com modal de nome, apagar com confirmação; "Iniciar treino" desabilitado até a Fase 5); edição em `src/app/ficha/[id].tsx` com componentes em `src/features/fichas/` (blocos, seletor de exercícios com busca e seleção múltipla, séries/descanso/reps validados ao sair do campo, agrupar/separar, subir/descer, remover); novas operações transacionais no repo `fichas` mantendo `ordem` contígua; lógica pura em `ordem.ts`/`validacao.ts`/`busca.ts` com testes.
+Teste manual no celular: pendente (usuário).
 
 ### Fase 5 — Treino em andamento (núcleo do app)
 - Iniciar treino a partir de uma ficha (copia a estrutura) ou vazio
