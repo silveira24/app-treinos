@@ -1,0 +1,55 @@
+# (6) Histórico: finaliza um treino, confere na aba Histórico, abre o detalhe e apaga.
+appId: host.exp.exponent
+name: Histórico
+---
+- runFlow: comum/iniciar-treino-da-ficha.yaml
+- tapOn:
+    id: "marcar-b1-A1"
+- assertVisible: "Séries feitas: 1/9"
+- scrollUntilVisible:
+    element:
+      id: "finalizar-treino"
+    direction: DOWN
+- tapOn:
+    id: "finalizar-treino"
+- tapOn: "FINALIZAR|Finalizar"
+- extendedWaitUntil:
+    visible:
+      id: "nova-ficha"
+    timeout: 10000
+
+# Lista: o treino aparece com duração, volume e 1 série
+- tapOn: "Histórico"
+- extendedWaitUntil:
+    visible:
+      id: "lista-historico"
+    timeout: 10000
+- assertVisible: "E2E Peito"
+- assertVisible: ".*· 1 série"
+- takeScreenshot: 06-lista-historico
+
+# Detalhe: série do supino e o bi-set agrupado
+- tapOn: "E2E Peito"
+- extendedWaitUntil:
+    visible:
+      id: "detalhe-treino"
+    timeout: 10000
+- assertVisible: "Supino reto com barra"
+- assertVisible: "Série 1 — .*"
+- assertVisible: "Bi-set"
+- takeScreenshot: 06-detalhe-treino
+
+# Apagar com confirmação → volta para a lista vazia
+- scrollUntilVisible:
+    element:
+      id: "apagar-treino"
+    direction: DOWN
+- tapOn:
+    id: "apagar-treino"
+- assertVisible: "Apagar treino?"
+- tapOn: "APAGAR|Apagar"
+- extendedWaitUntil:
+    visible:
+      id: "historico-vazio"
+    timeout: 10000
+- takeScreenshot: 06-historico-vazio
