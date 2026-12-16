@@ -1,0 +1,24 @@
+# (7) Cadastrar exercício pelo catálogo e ver na lista.
+appId: host.exp.exponent
+name: Cadastrar exercício
+---
+- runFlow: comum/abrir-app-limpo.yaml
+- tapOn: "Exercícios"
+- extendedWaitUntil:
+    visible: "31 exercícios cadastrados"
+    timeout: 30000
+- takeScreenshot: 07-catalogo
+- tapOn: "Novo exercício"
+- tapOn: "Ex.: Supino reto com barra"
+- inputText: "Remada cavalinho"
+- hideKeyboard
+- tapOn: "Costas"
+- tapOn: "Salvar"
+- extendedWaitUntil:
+    visible: "32 exercícios cadastrados"
+    timeout: 15000
+- tapOn: "Buscar exercício"
+- inputText: "cavalinho"
+- hideKeyboard
+- assertVisible: "Remada cavalinho"
+- takeScreenshot: 07-exercicio-criado

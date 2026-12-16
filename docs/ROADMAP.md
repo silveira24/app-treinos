@@ -112,7 +112,7 @@ Teste manual no celular: pendente (usuário).
 **Pronto quando:** o CRUD de exercícios funciona e persiste após fechar o app.
 **Aprende:** listas performáticas (`FlatList`/`SectionList`), formulários, validação.
 
-**Implementado:** aba Exercícios com `SectionList` agrupada por grupo muscular, busca sem acento/maiúsculas e recarga com `useFocusEffect` (`src/features/exercicios/ListaExercicios.tsx`); formulário modal `src/app/exercicio/[id].tsx` (`novo` cria) com validação, aviso de nome duplicado e apagar bloqueado se em ficha/histórico; lógica pura em `src/features/exercicios/catalogo.ts`. Testes em `src/__tests__/exercicios/`.
+**Implementado:** aba Exercícios com `SectionList` agrupada por grupo muscular, busca sem acento/maiúsculas e recarga com `useFocusEffect` (`src/features/exercicios/ListaExercicios.tsx`); formulário modal `src/app/exercicio/[id].tsx` (`novo` cria) com validação, aviso de nome duplicado e apagar bloqueado se em ficha/histórico; lógica pura em `src/features/exercicios/catalogo.ts`. Testes em `src/__tests__/exercicios/`. Correção pós-v1: o botão "Novo exercício" e os itens da lista ficavam sem fundo no Android (`<Link asChild>` descartava o `style` em função do `Pressable`); agora navegam com `router.push`. Roteiro `.maestro/07-novo-exercicio.yaml` cobre o cadastro.
 Teste manual no celular: pendente (usuário).
 
 ### Fase 4 — Fichas ✅

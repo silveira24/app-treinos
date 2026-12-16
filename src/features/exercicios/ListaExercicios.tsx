@@ -1,4 +1,4 @@
-import { Link, router } from "expo-router";
+import { router } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, SectionList, StyleSheet, TextInput, View } from "react-native";
 
@@ -73,21 +73,22 @@ export function ListaExercicios() {
           </View>
         )}
         renderItem={({ item }) => (
-          <Link href={{ pathname: "/exercicio/[id]", params: { id: String(item.id) } }} asChild>
-            <Pressable
-              accessibilityRole="button"
-              style={({ pressed }) => ({
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                borderBottomWidth: StyleSheet.hairlineWidth,
-                paddingHorizontal: spacing.md,
-                paddingVertical: spacing.md,
-                opacity: pressed ? 0.7 : 1,
-              })}
-            >
-              <ThemedText>{item.nome}</ThemedText>
-            </Pressable>
-          </Link>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push({ pathname: "/exercicio/[id]", params: { id: String(item.id) } })}
+            style={({ pressed }) => ({
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              borderBottomWidth: StyleSheet.hairlineWidth,
+              paddingHorizontal: spacing.md,
+              paddingVertical: spacing.md,
+              minHeight: 48,
+              justifyContent: "center",
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            <ThemedText>{item.nome}</ThemedText>
+          </Pressable>
         )}
         ListEmptyComponent={
           busca.trim() ? (
