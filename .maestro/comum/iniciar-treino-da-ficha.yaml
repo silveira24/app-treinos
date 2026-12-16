@@ -1,0 +1,10 @@
+# Banco limpo → cria a ficha → inicia o treino a partir dela.
+appId: host.exp.exponent
+---
+- runFlow: abrir-app-limpo.yaml
+- runFlow: criar-ficha.yaml
+- tapOn: "Iniciar treino"
+- extendedWaitUntil:
+    visible:
+      id: "tela-treino"
+    timeout: 15000

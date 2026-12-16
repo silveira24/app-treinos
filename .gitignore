@@ -44,3 +44,6 @@ example
 
 # worktrees de agentes
 .claude/worktrees/
+
+# testes de ponta a ponta (Maestro)
+e2e-artifacts/

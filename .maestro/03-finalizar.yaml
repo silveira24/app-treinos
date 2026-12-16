@@ -1,0 +1,25 @@
+# (3) Finalizar o treino: confirmação, volta para a aba Treinar sem treino em andamento.
+appId: host.exp.exponent
+name: Finalizar treino
+---
+- runFlow: comum/iniciar-treino-da-ficha.yaml
+- tapOn:
+    id: "marcar-b1-A1"
+- assertVisible: "Séries feitas: 1/9"
+- scrollUntilVisible:
+    element:
+      id: "finalizar-treino"
+    direction: DOWN
+- tapOn:
+    id: "finalizar-treino"
+- assertVisible: "Finalizar treino?"
+- takeScreenshot: 03-confirmar-finalizar
+- tapOn: "FINALIZAR|Finalizar"
+- extendedWaitUntil:
+    visible:
+      id: "nova-ficha"
+    timeout: 10000
+- assertNotVisible:
+    id: "banner-treino"
+- assertVisible: "E2E Peito"
+- takeScreenshot: 03-finalizado

@@ -1,0 +1,6 @@
+# Roteiros de ponta a ponta (Maestro) — rodam no Expo Go (host.exp.exponent).
+# Use `npm run e2e` (sobe emulador + Metro). Subfluxos reutilizáveis ficam em comum/.
+flows:
+  - "*"
+executionOrder:
+  continueOnFailure: true

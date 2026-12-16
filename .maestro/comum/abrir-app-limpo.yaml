@@ -1,0 +1,9 @@
+# Abre o app no Expo Go com o banco zerado (clearState apaga os dados do Expo Go,
+# inclusive o SQLite do app) e espera a aba Treinar.
+appId: host.exp.exponent
+---
+- clearState
+- openLink: exp://127.0.0.1:8081
+- runFlow: esperar-app.yaml
+- assertVisible:
+    id: "nova-ficha"

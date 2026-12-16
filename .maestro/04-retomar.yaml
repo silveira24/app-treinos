@@ -1,0 +1,51 @@
+# (4) Fechar o app no meio do treino e reabrir: o treino é retomado com as séries marcadas.
+appId: host.exp.exponent
+name: Retomar treino após fechar o app
+---
+- runFlow: comum/iniciar-treino-da-ficha.yaml
+# Carga de 2 kg na primeira série (4 × +0,5) e marca duas séries.
+- tapOn:
+    id: "carga-mais-b1-A1"
+- tapOn:
+    id: "carga-mais-b1-A1"
+- tapOn:
+    id: "carga-mais-b1-A1"
+- tapOn:
+    id: "carga-mais-b1-A1"
+- tapOn:
+    id: "marcar-b1-A1"
+- tapOn:
+    id: "marcar-b1-A2"
+- assertVisible: "Séries feitas: 2/9"
+- takeScreenshot: 04-antes-de-fechar
+
+# Mata o Expo Go e reabre o projeto pelo deep link.
+- runFlow: comum/reabrir-app.yaml
+# Ao abrir com treino em andamento, o app vai direto para a tela do treino.
+- extendedWaitUntil:
+    visible:
+      id: "tela-treino"
+    timeout: 20000
+- assertVisible: "Séries feitas: 2/9"
+- assertVisible: "Próxima: A3 · Supino reto com barra"
+- assertVisible:
+    id: "feita-b1-A1"
+    text: "12 reps × 2 kg"
+- assertVisible:
+    id: "feita-b1-A2"
+    text: "12 reps × 2 kg"
+- takeScreenshot: 04-retomado
+
+# Voltando para a aba Treinar aparece o cartão de treino em andamento.
+- back
+- extendedWaitUntil:
+    visible:
+      id: "banner-treino"
+    timeout: 10000
+- tapOn:
+    id: "continuar-treino"
+- extendedWaitUntil:
+    visible:
+      id: "tela-treino"
+    timeout: 10000
+- assertVisible: "Séries feitas: 2/9"

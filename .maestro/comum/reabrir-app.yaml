@@ -1,0 +1,19 @@
+# Fecha o Expo Go (mata o processo) e reabre o projeto pelo deep link.
+# Logo depois do stopApp, o Android às vezes fecha a tarefa recém-aberta (corrida
+# com a janela antiga morrendo); por isso o link é reenviado até o app aparecer.
+appId: host.exp.exponent
+---
+- stopApp
+- repeat:
+    times: 4
+    while:
+      notVisible:
+        id: "nova-ficha|tela-treino"
+    commands:
+      - openLink: exp://127.0.0.1:8081
+      - extendedWaitUntil:
+          visible:
+            id: "nova-ficha|tela-treino"
+          timeout: 45000
+          optional: true
+- runFlow: esperar-app.yaml

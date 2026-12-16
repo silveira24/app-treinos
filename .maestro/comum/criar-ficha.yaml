@@ -1,0 +1,53 @@
+# Cria pela interface a ficha "E2E Peito": supino (normal) + bi-set rosca/tríceps
+# testa, 3 séries cada (padrão), e volta para a aba Treinar.
+appId: host.exp.exponent
+---
+- tapOn:
+    id: "nova-ficha"
+- tapOn:
+    id: "campo-nome"
+- inputText: "E2E Peito"
+- tapOn:
+    id: "botao-salvar-nome"
+- extendedWaitUntil:
+    visible:
+      id: "ficha-adicionar-bloco"
+    timeout: 15000
+
+# Bloco 1: supino (normal)
+- tapOn:
+    id: "ficha-adicionar-bloco"
+- tapOn:
+    id: "buscar-exercicio"
+- inputText: "Supino reto"
+- tapOn: "Supino reto com barra"
+- hideKeyboard
+- tapOn:
+    id: "confirmar-selecao"
+- extendedWaitUntil:
+    visible: "Bloco 1"
+    timeout: 10000
+
+# Bloco 2: bi-set rosca + tríceps testa
+- tapOn:
+    id: "ficha-adicionar-bloco"
+- tapOn:
+    id: "buscar-exercicio"
+- inputText: "Rosca direta"
+- tapOn: "Rosca direta com barra"
+- tapOn:
+    id: "buscar-exercicio"
+- eraseText: 30
+- inputText: "testa"
+- tapOn: "Tríceps testa"
+- hideKeyboard
+- tapOn:
+    id: "confirmar-selecao"
+- extendedWaitUntil:
+    visible: "Bloco 2 · Bi-set"
+    timeout: 10000
+
+- back
+- extendedWaitUntil:
+    visible: "E2E Peito"
+    timeout: 10000

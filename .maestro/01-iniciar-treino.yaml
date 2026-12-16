@@ -1,0 +1,18 @@
+# (1) Iniciar treino a partir de uma ficha criada pelo app.
+appId: host.exp.exponent
+name: Iniciar treino a partir de ficha
+---
+- runFlow: comum/iniciar-treino-da-ficha.yaml
+- assertVisible: "E2E Peito"
+- assertVisible: "Próxima: A1 · Supino reto com barra"
+- assertVisible: "Séries feitas: 0/9"
+- assertVisible: "Bloco 1"
+- assertVisible:
+    id: "marcar-b1-A1"
+- takeScreenshot: 01-treino-iniciado
+- scrollUntilVisible:
+    element:
+      id: "serie-b2-B1"
+    direction: DOWN
+- assertVisible: "Bloco 2 · Bi-set"
+- takeScreenshot: 01-bloco-biset
