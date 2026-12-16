@@ -1,7 +1,7 @@
-import { act, fireEvent } from "@testing-library/react-native";
+import { act, fireEvent, waitFor } from "@testing-library/react-native";
 import { renderRouter, screen, testRouter } from "expo-router/testing-library";
 import type { ReactNode } from "react";
-import { Vibration } from "react-native";
+import { Alert, Vibration } from "react-native";
 
 import { createRepos, type Repos } from "@/db/repos";
 import { createTestDb, type TestDb } from "@/db/testing/betterSqliteDb";
@@ -61,6 +61,10 @@ async function iniciarTreino() {
 /** Avança o relógio simulado (e roda os timers vencidos). */
 const passar = (ms: number) => act(() => jest.advanceTimersByTime(ms));
 const tempo = () => screen.getByTestId("timer-restante");
+const exercicio = (nome: string) =>
+  waitFor(() => expect(screen.getByTestId("exercicio-atual")).toHaveTextContent(nome));
+const serie = (texto: string) =>
+  waitFor(() => expect(screen.getByTestId("serie-atual")).toHaveTextContent(texto));
 
 async function abrirTreino() {
   await iniciarTreino();
@@ -72,16 +76,22 @@ async function abrirTreino() {
 describe("timer de descanso na tela do treino", () => {
   it("marcar série num bloco normal inicia o timer com o descanso do bloco; ao terminar vibra", async () => {
     await abrirTreino();
-    await fireEvent.press(screen.getByTestId("marcar-b1-A1"));
+    const alerta = jest.spyOn(Alert, "alert");
+    await fireEvent.press(screen.getByTestId("concluir-serie"));
 
     expect(await screen.findByTestId("timer")).toBeOnTheScreen();
     expect(tempo()).toHaveTextContent("01:30");
+    await serie("Série 2 de 2");
     await passar(10_000);
     expect(tempo()).toHaveTextContent("01:20");
 
-    // Desmarcar não reinicia o timer.
-    await fireEvent.press(screen.getByRole("button", { name: "Desmarcar Série 1" }));
-    await screen.findByTestId("marcar-b1-A1");
+    // Desfazer a série (pela bolinha) não reinicia o timer.
+    await fireEvent.press(screen.getByTestId("bolinha-b1-A1"));
+    const botoes = alerta.mock.calls.at(-1)![2]!;
+    await act(async () => {
+      await botoes.find((b) => b.style === "destructive")!.onPress!();
+    });
+    await serie("Série 1 de 2");
     expect(tempo()).toHaveTextContent("01:20");
 
     await passar(80_000);
@@ -89,21 +99,23 @@ describe("timer de descanso na tela do treino", () => {
     expect(screen.queryByTestId("timer")).toBeNull();
   });
 
-  it("num composto, marcar A1 não inicia; marcar B1 inicia", async () => {
+  it("num composto, concluir A1 não inicia; concluir B1 inicia", async () => {
     await abrirTreino();
-    await fireEvent.press(screen.getByTestId("marcar-b2-A1"));
-    await screen.findByTestId("feita-b2-A1");
+    await fireEvent.press(screen.getByTestId("pular-exercicio"));
+    await exercicio("A. Rosca");
+    await fireEvent.press(screen.getByTestId("concluir-serie"));
+    await exercicio("B. Tríceps");
     expect(screen.queryByTestId("timer")).toBeNull();
 
-    await fireEvent.press(screen.getByTestId("marcar-b2-B1"));
-    await screen.findByTestId("feita-b2-B1");
+    await fireEvent.press(screen.getByTestId("concluir-serie"));
+    await exercicio("A. Rosca");
     expect(await screen.findByTestId("timer")).toBeOnTheScreen();
     expect(tempo()).toHaveTextContent("01:00");
   });
 
   it("pausar/retomar, −15 s, +15 s e pular", async () => {
     await abrirTreino();
-    await fireEvent.press(screen.getByTestId("marcar-b1-A1"));
+    await fireEvent.press(screen.getByTestId("concluir-serie"));
     await screen.findByTestId("timer");
 
     await fireEvent.press(screen.getByTestId("timer-mais15"));
@@ -133,11 +145,12 @@ describe("timer de descanso na tela do treino", () => {
     // Abre pela aba Treinar: o app retoma o treino em andamento (dá para voltar à aba).
     await renderRouter(APP_DIR);
     await screen.findByTestId("tela-treino");
-    await fireEvent.press(screen.getByTestId("marcar-b1-A1"));
+    await fireEvent.press(screen.getByTestId("concluir-serie"));
     await screen.findByTestId("timer");
 
-    // Abre e fecha o seletor de exercícios.
-    await fireEvent.press(screen.getByTestId("adicionar-exercicio"));
+    // Abre e fecha o seletor de exercícios (pela lista).
+    await fireEvent.press(screen.getByTestId("abrir-exercicios"));
+    await fireEvent.press(await screen.findByTestId("adicionar-exercicio"));
     await screen.findByLabelText("Buscar exercício");
     await passar(10_000);
     await testRouter.back();
@@ -151,5 +164,14 @@ describe("timer de descanso na tela do treino", () => {
     await fireEvent.press(screen.getByTestId("continuar-treino"));
     await screen.findByTestId("tela-treino");
     expect(tempo()).toHaveTextContent("00:50");
+  });
+
+  it("o cronômetro conta o tempo total desde o início do treino", async () => {
+    await abrirTreino();
+    expect(screen.getByTestId("cronometro")).toHaveTextContent("00:00");
+    await passar(65_000);
+    expect(screen.getByTestId("cronometro")).toHaveTextContent("01:05");
+    await passar(60 * 60_000);
+    expect(screen.getByTestId("cronometro")).toHaveTextContent("1:01:05");
   });
 });

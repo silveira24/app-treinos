@@ -81,7 +81,7 @@ describe("estados vazios das telas", () => {
     await repos.treinos.iniciarVazio("Livre");
     await renderRouter(APP_DIR, { initialUrl: "/treino" });
     expect(await screen.findByTestId("treino-sem-blocos")).toBeOnTheScreen();
-    expect(screen.getByText("Treino vazio")).toBeOnTheScreen(); // resumo do topo
+    expect(screen.getByText("Adicione o primeiro exercício para começar.")).toBeOnTheScreen();
   });
 
   it("catálogo: busca sem resultado oferece limpar a busca; catálogo vazio oferece cadastrar", async () => {
@@ -128,7 +128,7 @@ describe("erros do banco", () => {
     expect((await repos.fichas.listar()).map((f) => f.nome)).toEqual(["Treino A"]);
   });
 
-  it("falha ao marcar série avisa e não registra; falha ao finalizar fica na tela", async () => {
+  it("falha ao concluir série avisa e não registra; falha ao finalizar fica na tela", async () => {
     const ex = await repos.exercicios.criar({ nome: "Supino", grupoMuscular: "Peito" });
     const t = await repos.treinos.iniciarVazio("Livre");
     await repos.treinos.adicionarBloco(t.id, {
@@ -139,10 +139,11 @@ describe("erros do banco", () => {
     await renderRouter(APP_DIR, { initialUrl: "/treino" });
 
     falharSql("run", /INSERT INTO series/, 1);
-    await fireEvent.press(await screen.findByTestId("marcar-b1-A1"));
+    await fireEvent.press(await screen.findByTestId("concluir-serie"));
     expect(alerta).toHaveBeenLastCalledWith("Não deu certo", expect.any(String));
-    expect(await screen.findByTestId("marcar-b1-A1")).toBeEnabled();
-    expect(screen.queryByTestId("feita-b1-A1")).toBeNull();
+    expect(await screen.findByTestId("concluir-serie")).toBeEnabled();
+    expect(screen.getByTestId("serie-atual")).toHaveTextContent("Série 1 de 2");
+    expect(screen.queryByTestId("timer")).toBeNull(); // sem descanso se não salvou
 
     falharSql("run", /UPDATE treinos SET fim/);
     await fireEvent.press(screen.getByTestId("finalizar-treino"));

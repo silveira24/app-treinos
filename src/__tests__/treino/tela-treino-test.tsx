@@ -1,4 +1,4 @@
-import { fireEvent, waitFor, within } from "@testing-library/react-native";
+import { fireEvent, waitFor } from "@testing-library/react-native";
 import { renderRouter, screen, testRouter } from "expo-router/testing-library";
 import type { ReactNode } from "react";
 import { Alert } from "react-native";
@@ -73,11 +73,29 @@ async function confirmarAlerta(alerta: jest.SpyInstance, texto?: string) {
   await botoes.find((b) => (texto ? b.text === texto : b.style === "destructive"))!.onPress!();
 }
 
-const texto = (testID: string) => screen.getByTestId(testID).props.children;
-const proxima = async (esperado: string) => expect(await screen.findByText(esperado)).toBeOnTheScreen();
+/** Espera o exercício da vez na tela (ex.: "Supino", "A. Rosca"). */
+const exercicio = async (nome: string) =>
+  waitFor(() => expect(screen.getByTestId("exercicio-atual")).toHaveTextContent(nome));
+const serie = async (texto: string) =>
+  waitFor(() => expect(screen.getByTestId("serie-atual")).toHaveTextContent(texto));
+const carga = () => screen.getByTestId("carga").props.value;
+
+/** Abre o treino em andamento direto na rota /treino. */
+async function abrirTreino() {
+  await renderRouter(APP_DIR, { initialUrl: "/treino" });
+  await screen.findByTestId("tela-treino");
+}
+
+/** Conclui a série da vez e espera o banco/tela atualizarem. */
+async function concluir() {
+  const contador = () => String(screen.getByTestId("abrir-exercicios").props.accessibilityLabel);
+  const antes = Number(/, (\d+) de/.exec(contador())![1]);
+  await fireEvent.press(screen.getByTestId("concluir-serie"));
+  await waitFor(() => expect(contador()).toContain(`, ${antes + 1} de`));
+}
 
 describe("tela do treino", () => {
-  it("inicia a partir da ficha na aba Treinar e mostra blocos, alvo e última carga", async () => {
+  it("inicia a partir da ficha e mostra só o exercício da vez, com alvo, última carga e cronômetro", async () => {
     const { supino } = await montarFicha();
     // Um treino anterior finalizado com supino: vira a referência de carga/reps.
     const antigo = await repos.treinos.iniciarVazio("Antigo", 1000);
@@ -101,129 +119,146 @@ describe("tela do treino", () => {
     await iniciarPelaAba();
 
     expect(await screen.findByTestId("tela-treino")).toBeOnTheScreen();
-    expect(screen).toHavePathname("/treino");
-    expect(screen.getByText("Bloco 1")).toBeOnTheScreen();
-    expect(screen.getByText("Bloco 2 · Bi-set")).toBeOnTheScreen();
-    await proxima("Próxima: A1 · Supino");
-    expect(screen.getByTestId("ultima-b1-A")).toHaveTextContent(/Alvo 8–12 reps · Última: 42,5 kg × 9/);
-    expect(screen.getByTestId("ultima-b2-A")).toHaveTextContent(/Última: primeira vez/);
-    // Pré-preenchido com a referência: última vez (supino) e máximo da faixa (rosca, sem histórico).
-    expect(texto("reps-b1-A1")).toBe(9);
-    expect(screen.getByTestId("carga-b1-A1").props.value).toBe("42,5");
-    expect(texto("reps-b2-A1")).toBe(12);
-    expect(screen.getByTestId("carga-b2-A1").props.value).toBe("0");
-    // A ficha virou treino em andamento no banco.
-    expect((await repos.treinos.buscarEmAndamento())?.nome).toBe("Treino A");
+    await exercicio("Supino");
+    expect(screen.getByTestId("posicao-bloco")).toHaveTextContent("Exercício 1 de 2");
+    expect(screen.getByTestId("alvo-ultima")).toHaveTextContent(/Alvo 8–12 reps · Última: 42,5 kg × 9/);
+    expect(screen.getByTestId("serie-atual")).toHaveTextContent("Série 1 de 2");
+    expect(carga()).toBe("42,5");
+    expect(screen.getByTestId("reps")).toHaveTextContent("9");
+    expect(screen.getByTestId("cronometro")).toHaveTextContent(/^\d{2}:\d{2}$/);
+    expect(screen.getByTestId("abrir-exercicios")).toHaveTextContent("Exercícios · 0/6 séries");
+    // Os outros blocos não aparecem na tela (só na lista).
+    expect(screen.queryByText(/Rosca/)).toBeNull();
+    expect(screen.queryByTestId("bloco-2")).toBeNull();
   });
 
-  it("marcar série salva no banco na hora; desmarcar apaga", async () => {
+  it("concluir série salva na hora, inicia o descanso e passa para a próxima; a bolinha desfaz", async () => {
     const { ficha } = await montarFicha();
     await repos.treinos.iniciarDeFicha(ficha.id);
-    await renderRouter(APP_DIR, { initialUrl: "/treino" });
+    const alerta = jest.spyOn(Alert, "alert");
+    await abrirTreino();
 
-    await screen.findByTestId("tela-treino");
-    // Ajusta: +1 rep (12 → 13), carga digitada com vírgula e depois −0,5 e +0,5 duas vezes.
-    await fireEvent.press(screen.getByTestId("reps-mais-b1-A1"));
-    await fireEvent.changeText(screen.getByTestId("carga-b1-A1"), "40,5");
-    await fireEvent.press(screen.getByTestId("carga-menos-b1-A1"));
-    await fireEvent.press(screen.getByTestId("carga-mais-b1-A1"));
-    await fireEvent.press(screen.getByTestId("carga-mais-b1-A1"));
-    expect(screen.getByTestId("carga-b1-A1").props.value).toBe("41");
+    await fireEvent.press(screen.getByTestId("reps-mais"));
+    await fireEvent.changeText(screen.getByTestId("carga"), "40,5");
+    await fireEvent.press(screen.getByTestId("carga-menos"));
+    await fireEvent.press(screen.getByTestId("carga-mais"));
+    await fireEvent.press(screen.getByTestId("carga-mais"));
+    expect(carga()).toBe("41");
 
-    await fireEvent.press(screen.getByTestId("marcar-b1-A1"));
-
-    expect(await screen.findByTestId("feita-b1-A1")).toHaveTextContent("13 reps × 41 kg");
+    await concluir();
     expect(await seriesNoBanco()).toEqual(["Supino#1 13×41"]);
-    expect(texto("progresso")).toEqual(["Séries feitas: ", 1, "/", 6]);
-    // A série seguinte herda reps e carga da anterior deste treino.
-    expect(texto("reps-b1-A2")).toBe(13);
-    expect(screen.getByTestId("carga-b1-A2").props.value).toBe("41");
-    await proxima("Próxima: A2 · Supino");
+    await serie("Série 2 de 2");
+    expect(carga()).toBe("41"); // a série seguinte herda a carga
+    expect(await screen.findByTestId("timer")).toBeOnTheScreen();
+    expect(screen.getByTestId("bolinha-b1-A1")).toHaveProp(
+      "accessibilityLabel",
+      "Desfazer Série 1: 13 reps × 41 kg",
+    );
 
-    await fireEvent.press(screen.getByRole("button", { name: "Desmarcar Série 1" }));
-    expect(await screen.findByTestId("carga-b1-A1")).toBeOnTheScreen();
+    // Desfazer pela bolinha: pede confirmação, apaga e os valores voltam aos campos.
+    await fireEvent.press(screen.getByTestId("bolinha-b1-A1"));
+    expect(alerta.mock.calls.at(-1)![0]).toBe("Desfazer série 1?");
+    await confirmarAlerta(alerta);
+    await serie("Série 1 de 2");
     expect(await seriesNoBanco()).toEqual([]);
-    await proxima("Próxima: A1 · Supino");
+    expect(carga()).toBe("41");
+    expect(screen.getByTestId("reps")).toHaveTextContent("13");
   });
 
   it("recusa carga inválida sem salvar", async () => {
     const { ficha } = await montarFicha();
     await repos.treinos.iniciarDeFicha(ficha.id);
     const alerta = jest.spyOn(Alert, "alert");
-    await renderRouter(APP_DIR, { initialUrl: "/treino" });
+    await abrirTreino();
 
-    await fireEvent.changeText(await screen.findByTestId("carga-b1-A1"), "abc");
-    await fireEvent.press(screen.getByTestId("marcar-b1-A1"));
-
+    await fireEvent.changeText(screen.getByTestId("carga"), "abc");
+    await fireEvent.press(screen.getByTestId("concluir-serie"));
     expect(alerta).toHaveBeenCalledWith("Carga inválida", expect.any(String));
     expect(await seriesNoBanco()).toEqual([]);
   });
 
-  it("no composto, a próxima série alterna entre os exercícios (A1 → B1 → A2)", async () => {
+  it("ao terminar as séries vai sozinho para o próximo; no composto alterna A → B e descansa no fim da rodada", async () => {
     const { ficha } = await montarFicha();
     await repos.treinos.iniciarDeFicha(ficha.id);
-    await renderRouter(APP_DIR, { initialUrl: "/treino" });
-    await screen.findByTestId("tela-treino");
+    await abrirTreino();
 
-    // As linhas do bi-set aparecem na ordem de execução.
-    const bloco2 = within(screen.getByTestId("bloco-2"));
-    const linhas = bloco2.getAllByTestId(/^serie-b2-/).map((l) => l.props.testID);
-    expect(linhas).toEqual(["serie-b2-A1", "serie-b2-B1", "serie-b2-A2", "serie-b2-B2"]);
+    await concluir();
+    await concluir();
+    await exercicio("A. Rosca");
+    expect(screen.getByTestId("posicao-bloco")).toHaveTextContent("Exercício 2 de 2 · Bi-set");
+    expect(screen.getByText("Bi-set com B. Tríceps")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("timer-pular"));
 
-    await fireEvent.press(screen.getByTestId("marcar-b1-A1"));
-    await fireEvent.press(await screen.findByTestId("marcar-b1-A2"));
-    await proxima("Próxima: A1 · Rosca");
-    await fireEvent.press(screen.getByTestId("marcar-b2-A1"));
-    await proxima("Próxima: B1 · Tríceps");
-    await fireEvent.press(screen.getByTestId("marcar-b2-B1"));
-    await proxima("Próxima: A2 · Rosca");
+    await concluir();
+    await exercicio("B. Tríceps");
+    expect(screen.queryByTestId("timer")).toBeNull(); // A1 não descansa
+    await serie("Série 1 de 2");
+
+    await concluir();
+    expect(await screen.findByTestId("timer")).toBeOnTheScreen(); // fim da rodada
+    await exercicio("A. Rosca");
+    await serie("Série 2 de 2");
     expect(await seriesNoBanco()).toEqual([
       "Supino#1 12×0",
       "Supino#2 12×0",
       "Rosca#1 12×0",
       "Tríceps#1 15×0",
     ]);
+
+    await concluir();
+    await concluir();
+    expect(await screen.findByTestId("treino-completo")).toBeOnTheScreen();
+    expect(screen.getByTestId("bloco-completo")).toBeOnTheScreen();
+    expect(screen.getByTestId("pular-exercicio")).toBeDisabled();
   });
 
-  it("o treino só tem campos de registro; editar fica atrás do botão Editar do bloco", async () => {
+  it("pular exercício e a lista levam a qualquer bloco", async () => {
     const { ficha } = await montarFicha();
     await repos.treinos.iniciarDeFicha(ficha.id);
-    await renderRouter(APP_DIR, { initialUrl: "/treino" });
-    await screen.findByTestId("tela-treino");
+    await abrirTreino();
 
-    expect(screen.getByTestId("editar-bloco-1")).toBeOnTheScreen();
-    expect(screen.getByTestId("series-bloco-1")).toHaveTextContent("2 séries · descanso 1:30");
-    expect(screen.queryByText("+ Série")).toBeNull();
-    expect(screen.queryByText("− Série")).toBeNull();
-    expect(screen.queryByText("Remover")).toBeNull();
-    expect(screen.queryByText("+ Exercício")).toBeNull();
+    await fireEvent.press(screen.getByTestId("pular-exercicio"));
+    await exercicio("A. Rosca");
+    // Do último, volta ao primeiro (ainda pendente).
+    await fireEvent.press(screen.getByTestId("pular-exercicio"));
+    await exercicio("Supino");
+    await concluir();
+
+    await fireEvent.press(screen.getByTestId("abrir-exercicios"));
+    expect(await screen.findByTestId("folha-exercicios")).toBeOnTheScreen();
+    expect(screen.getByTestId("progresso-bloco-1")).toHaveTextContent("1/2");
+    expect(screen.getByTestId("progresso-bloco-2")).toHaveTextContent("0/4");
+    await fireEvent.press(screen.getByTestId("ir-bloco-2"));
+    expect(screen.queryByTestId("folha-exercicios")).toBeNull();
+    await exercicio("A. Rosca");
+
+    // Concluir no bloco 2 não puxa de volta para o 1.
+    await concluir();
+    await exercicio("B. Tríceps");
   });
 
   it("Editar bloco: muda séries/descanso/reps e confirma antes de apagar séries registradas", async () => {
     const { ficha } = await montarFicha();
     await repos.treinos.iniciarDeFicha(ficha.id);
     const alerta = jest.spyOn(Alert, "alert");
-    await renderRouter(APP_DIR, { initialUrl: "/treino" });
-    await screen.findByTestId("tela-treino");
+    await abrirTreino();
 
     // +1 série, descanso +15 s e reps 6–8.
-    await fireEvent.press(screen.getByTestId("editar-bloco-1"));
+    await fireEvent.press(screen.getByTestId("editar-bloco"));
     await screen.findByTestId("tela-editar-bloco");
     await fireEvent.press(screen.getByRole("button", { name: "Mais uma série" }));
     await fireEvent.press(screen.getByRole("button", { name: "Mais 15 segundos de descanso" }));
     await fireEvent.changeText(screen.getByLabelText("Reps mínimas de Supino"), "6");
     await fireEvent.changeText(screen.getByLabelText("Reps máximas de Supino"), "8");
     await fireEvent.press(screen.getByRole("button", { name: "Salvar" }));
-    expect(await screen.findByTestId("serie-b1-A3")).toBeOnTheScreen();
-    expect(screen.getByTestId("series-bloco-1")).toHaveTextContent("3 séries · descanso 1:45");
-    expect(screen.getByTestId("ultima-b1-A")).toHaveTextContent(/Alvo 6–8 reps/);
+    await screen.findByTestId("tela-treino");
+    await serie("Série 1 de 3");
+    expect(screen.getByTestId("alvo-ultima")).toHaveTextContent(/Alvo 6–8 reps/);
 
-    // Marca A1 e A2 e reduz para 1 série: pede confirmação (1 registro some).
-    await fireEvent.press(screen.getByTestId("marcar-b1-A1"));
-    await screen.findByTestId("feita-b1-A1");
-    await fireEvent.press(screen.getByTestId("marcar-b1-A2"));
-    await screen.findByTestId("feita-b1-A2");
-    await fireEvent.press(screen.getByTestId("editar-bloco-1"));
+    // Conclui 2 e reduz para 1 série: pede confirmação (1 registro some).
+    await concluir();
+    await concluir();
+    await fireEvent.press(screen.getByTestId("editar-bloco"));
     await screen.findByTestId("tela-editar-bloco");
     expect(screen.getByText("2 séries registradas hoje")).toBeOnTheScreen();
     await fireEvent.changeText(screen.getByLabelText("Séries"), "1");
@@ -235,8 +270,8 @@ describe("tela do treino", () => {
     await confirmarAlerta(alerta, "Salvar");
 
     expect(await screen.findByTestId("tela-treino")).toBeOnTheScreen();
-    expect(await screen.findByTestId("series-bloco-1")).toHaveTextContent(/^1 série ·/);
-    expect(screen.queryByTestId("serie-b1-A2")).toBeNull();
+    expect(await screen.findByTestId("bloco-completo")).toBeOnTheScreen();
+    expect(screen.queryByTestId("bolinha-b1-A2")).toBeNull();
     expect(await seriesNoBanco()).toEqual(["Supino#1 8×0"]);
 
     // A ficha não muda.
@@ -247,22 +282,26 @@ describe("tela do treino", () => {
     ]);
   });
 
-  it("adiciona exercício ao treino (seletor → detalhe) e reorganiza blocos pela edição", async () => {
+  it("adiciona exercício pela lista e reorganiza blocos pela edição", async () => {
     const { ficha } = await montarFicha();
     await repos.treinos.iniciarDeFicha(ficha.id);
     const alerta = jest.spyOn(Alert, "alert");
-    await renderRouter(APP_DIR, { initialUrl: "/treino" });
-    await screen.findByTestId("tela-treino");
+    await abrirTreino();
 
-    // Novo bloco: seletor (toque único) → detalhe → Salvar.
-    await fireEvent.press(screen.getByTestId("adicionar-exercicio"));
+    // Novo bloco: lista → seletor (toque único) → detalhe → Salvar.
+    await fireEvent.press(screen.getByTestId("abrir-exercicios"));
+    await fireEvent.press(await screen.findByTestId("adicionar-exercicio"));
     await fireEvent.press(await screen.findByRole("button", { name: "Rosca" }));
     await fireEvent.press(await screen.findByRole("button", { name: "Salvar" }));
-    expect(await screen.findByText("Bloco 3")).toBeOnTheScreen();
-    expect(screen.getByTestId("series-bloco-3")).toHaveTextContent("3 séries · descanso 1:30");
+    await screen.findByTestId("tela-treino");
+    await exercicio("Supino"); // continua no exercício em que estava
+    await fireEvent.press(screen.getByTestId("abrir-exercicios"));
+    expect(await screen.findByTestId("progresso-bloco-3")).toHaveTextContent("0/3");
 
-    // Bloco 2 (bi-set): tira o tríceps (com confirmação) e junta o supino... via "+ Adicionar ao composto".
-    await fireEvent.press(screen.getByTestId("editar-bloco-2"));
+    // Bloco 2 (bi-set): tira o tríceps (com confirmação) e junta o supino.
+    await fireEvent.press(screen.getByTestId("ir-bloco-2"));
+    await exercicio("A. Rosca");
+    await fireEvent.press(screen.getByTestId("editar-bloco"));
     await screen.findByTestId("tela-editar-bloco");
     await fireEvent.press(screen.getByRole("button", { name: "Remover Tríceps" }));
     await confirmarAlerta(alerta);
@@ -272,19 +311,22 @@ describe("tela do treino", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Adicionar ao composto" }));
     expect(await screen.findByText("B. Supino")).toBeOnTheScreen();
 
-    // Move o bloco 2 para cima e volta ao treino.
+    // Move o bloco para cima e volta ao treino: a tela segue o bloco (agora o 1º).
     await fireEvent.press(screen.getByTestId("subir-bloco"));
     await waitFor(() => expect(screen.getByTestId("subir-bloco")).toBeDisabled());
     await testRouter.back();
     await screen.findByTestId("tela-treino");
-    expect(await screen.findByText("Próxima: A1 · Rosca")).toBeOnTheScreen();
+    await exercicio("A. Rosca");
+    expect(screen.getByTestId("posicao-bloco")).toHaveTextContent("Exercício 1 de 3 · Bi-set");
 
     // Remove o último bloco (com confirmação) pela edição.
-    await fireEvent.press(screen.getByTestId("editar-bloco-3"));
+    await fireEvent.press(screen.getByTestId("abrir-exercicios"));
+    await fireEvent.press(await screen.findByTestId("ir-bloco-3"));
+    await fireEvent.press(screen.getByTestId("editar-bloco"));
     await fireEvent.press(await screen.findByTestId("remover-bloco"));
     await confirmarAlerta(alerta);
     await screen.findByTestId("tela-treino");
-    await waitFor(() => expect(screen.queryByText("Bloco 3")).toBeNull());
+    await exercicio("A. Rosca"); // o bloco sumiu: volta para o da próxima série pendente
 
     const t = await repos.treinos.buscarCompleto((await repos.treinos.buscarEmAndamento())!.id);
     expect(t!.blocos.map((b) => b.exercicios.map((e) => e.exercicioNome))).toEqual([
@@ -303,8 +345,8 @@ describe("tela do treino", () => {
     const alerta = jest.spyOn(Alert, "alert");
     await renderRouter(APP_DIR);
     await iniciarPelaAba();
-    await fireEvent.press(await screen.findByTestId("marcar-b1-A1"));
-    await screen.findByTestId("feita-b1-A1");
+    await screen.findByTestId("tela-treino");
+    await concluir();
 
     await fireEvent.press(screen.getByTestId("finalizar-treino"));
     const [titulo, msg, botoes] = alerta.mock.calls.at(-1)!;
@@ -322,15 +364,15 @@ describe("tela do treino", () => {
     expect(screen.queryByTestId("banner-treino")).toBeNull();
   });
 
-  it("descarta com confirmação, apagando o treino e as séries", async () => {
+  it("descarta pela lista, com confirmação, apagando o treino e as séries", async () => {
     const { ficha } = await montarFicha();
     await repos.treinos.iniciarDeFicha(ficha.id);
     const alerta = jest.spyOn(Alert, "alert");
-    await renderRouter(APP_DIR, { initialUrl: "/treino" });
-    await fireEvent.press(await screen.findByTestId("marcar-b1-A1"));
-    await screen.findByTestId("feita-b1-A1");
+    await abrirTreino();
+    await concluir();
 
-    await fireEvent.press(screen.getByTestId("descartar-treino"));
+    await fireEvent.press(screen.getByTestId("abrir-exercicios"));
+    await fireEvent.press(await screen.findByTestId("descartar-treino"));
     const botoes = alerta.mock.calls.at(-1)![2]!;
     await botoes.find((b) => b.text === "Descartar")!.onPress!();
 
@@ -340,7 +382,7 @@ describe("tela do treino", () => {
     expect(await seriesNoBanco()).toEqual([]);
   });
 
-  it("ao abrir o app com treino em andamento, retoma direto com as séries marcadas", async () => {
+  it("ao abrir o app com treino em andamento, retoma direto na próxima série pendente", async () => {
     const { ficha } = await montarFicha();
     const t = await repos.treinos.iniciarDeFicha(ficha.id);
     const tbe = (await repos.treinos.buscarCompleto(t.id))!.blocos[0].exercicios[0];
@@ -350,9 +392,24 @@ describe("tela do treino", () => {
 
     expect(await screen.findByTestId("tela-treino")).toBeOnTheScreen();
     expect(screen).toHavePathname("/treino");
-    expect(await screen.findByTestId("feita-b1-A1")).toHaveTextContent("10 reps × 50 kg");
-    await proxima("Próxima: A2 · Supino");
-    expect(screen.getByTestId("carga-b1-A2").props.value).toBe("50");
+    await exercicio("Supino");
+    await serie("Série 2 de 2");
+    expect(screen.getByTestId("bolinha-b1-A1")).toHaveProp(
+      "accessibilityLabel",
+      "Desfazer Série 1: 10 reps × 50 kg",
+    );
+    expect(carga()).toBe("50");
+  });
+
+  it("retoma no bloco seguinte se o primeiro já está completo", async () => {
+    const { ficha } = await montarFicha();
+    const t = await repos.treinos.iniciarDeFicha(ficha.id);
+    const tbe = (await repos.treinos.buscarCompleto(t.id))!.blocos[0].exercicios[0];
+    for (const numero of [1, 2]) {
+      await repos.treinos.registrarSerie({ treinoBlocoExercicioId: tbe.id, numero, reps: 10, cargaKg: 50 });
+    }
+    await abrirTreino();
+    await exercicio("A. Rosca");
   });
 
   it("a aba Treinar mostra o banner e oferece continuar em vez de iniciar outro", async () => {
@@ -388,8 +445,8 @@ describe("tela do treino", () => {
     await fireEvent.changeText(screen.getByLabelText("Nome do treino"), "Braço extra");
     await fireEvent.press(screen.getByRole("button", { name: "Iniciar" }));
 
-    expect(await screen.findByText(/Treino sem exercícios/)).toBeOnTheScreen();
-    expect(await screen.findByText("Treino vazio")).toBeOnTheScreen();
+    expect(await screen.findByTestId("treino-sem-blocos")).toBeOnTheScreen();
+    expect(screen.getByTestId("cronometro")).toBeOnTheScreen();
     expect((await repos.treinos.buscarEmAndamento())?.nome).toBe("Braço extra");
   });
 });
