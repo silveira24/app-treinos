@@ -47,6 +47,20 @@ export type NovaSerie = {
   feitaEm?: number;
 };
 
+/** Linha da lista do histórico: treino finalizado com totais agregados. */
+export type ItemHistorico = {
+  id: number;
+  nome: string;
+  fichaId: number | null;
+  inicio: number;
+  fim: number;
+  /** `fim − inicio` em ms. */
+  duracaoMs: number;
+  /** Σ reps × carga das séries feitas (0 se não houver séries). */
+  volumeKg: number;
+  totalSeries: number;
+};
+
 export type UltimaCarga = { cargaKg: number; reps: number; feitaEm: number; treinoId: number };
 
 type TreinoRow = { id: number; ficha_id: number | null; nome: string; inicio: number; fim: number | null };
@@ -386,6 +400,43 @@ export function treinosRepo(db: Db) {
         `SELECT ${TREINO_COLS} FROM treinos WHERE fim IS NOT NULL ORDER BY inicio DESC`,
       );
       return rows.map(toTreino);
+    },
+
+    /**
+     * Treinos finalizados com volume e nº de séries, mais recentes primeiro.
+     * LEFT JOIN para incluir treinos sem séries (volume 0).
+     */
+    async listarHistorico(): Promise<ItemHistorico[]> {
+      const rows = await db.all<{
+        id: number;
+        nome: string;
+        ficha_id: number | null;
+        inicio: number;
+        fim: number;
+        volume_kg: number;
+        total_series: number;
+      }>(
+        `SELECT t.id, t.nome, t.ficha_id, t.inicio, t.fim,
+                COALESCE(SUM(s.reps * s.carga_kg), 0) AS volume_kg,
+                COUNT(s.id) AS total_series
+           FROM treinos t
+           LEFT JOIN treino_blocos tb ON tb.treino_id = t.id
+           LEFT JOIN treino_bloco_exercicios tbe ON tbe.treino_bloco_id = tb.id
+           LEFT JOIN series s ON s.treino_bloco_exercicio_id = tbe.id
+          WHERE t.fim IS NOT NULL
+          GROUP BY t.id
+          ORDER BY t.inicio DESC, t.id DESC`,
+      );
+      return rows.map((r) => ({
+        id: r.id,
+        nome: r.nome,
+        fichaId: r.ficha_id,
+        inicio: r.inicio,
+        fim: r.fim,
+        duracaoMs: r.fim - r.inicio,
+        volumeKg: r.volume_kg,
+        totalSeries: r.total_series,
+      }));
     },
 
     /** Série mais recente do exercício em treinos finalizados (referência de carga). */
