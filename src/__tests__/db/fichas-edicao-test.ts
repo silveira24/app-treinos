@@ -216,3 +216,63 @@ describe("fichasRepo — agrupar e desagrupar", () => {
     expect(await contar("ficha_bloco_exercicios")).toBe(0);
   });
 });
+
+describe("fichasRepo — revisão de UX (cartões, arrastar, salvar bloco)", () => {
+  it("reordenarBlocos grava a ordem 0..n-1 numa transação", async () => {
+    const { fichaId, blocos } = await montar();
+    const [a, b, c] = blocos;
+    await repos.fichas.reordenarBlocos(fichaId, [c, a, b]);
+    expect(await estrutura(fichaId)).toEqual([["C"], ["A"], ["B"]]);
+    await esperarOrdemContigua(fichaId);
+  });
+
+  it("reordenarBlocos recusa lista que não bate com os blocos da ficha (sem mudar nada)", async () => {
+    const { fichaId, blocos } = await montar();
+    const [a, , c] = blocos;
+    await expect(repos.fichas.reordenarBlocos(fichaId, [c, a])).rejects.toThrow(/não corresponde/);
+    await expect(repos.fichas.reordenarBlocos(fichaId, [c, a, a])).rejects.toThrow(/não corresponde/);
+    await expect(repos.fichas.reordenarBlocos(fichaId, [c, a, 999])).rejects.toThrow(/não corresponde/);
+    expect(await estrutura(fichaId)).toEqual([["A"], ["B"], ["C"]]);
+  });
+
+  it("listarComResumo traz o tamanho de cada bloco na ordem", async () => {
+    const { fichaId, ex, blocos } = await montar();
+    await repos.fichas.adicionarExercicioAoBloco(blocos[1], { exercicioId: ex.D, repsMin: 8, repsMax: 12 });
+    await repos.fichas.criar("Vazia");
+    const lista = await repos.fichas.listarComResumo();
+    expect(lista).toEqual([
+      { id: fichaId, nome: "F", tamanhosBlocos: [1, 2, 1] },
+      { id: expect.any(Number), nome: "Vazia", tamanhosBlocos: [] },
+    ]);
+  });
+
+  it("buscarBloco devolve o bloco com posição e total; null se não existe", async () => {
+    const { fichaId, blocos } = await montar();
+    const r = await repos.fichas.buscarBloco(blocos[1]);
+    expect(r).toMatchObject({ fichaId, indice: 1, total: 3, bloco: { id: blocos[1], series: 3 } });
+    expect(r!.bloco.exercicios.map((e) => e.exercicioNome)).toEqual(["B"]);
+    expect(await repos.fichas.buscarBloco(999)).toBeNull();
+  });
+
+  it("salvarBloco grava séries, descanso e reps juntos; erro desfaz tudo", async () => {
+    const { blocos } = await montar();
+    const ex = (await repos.fichas.buscarBloco(blocos[0]))!.bloco.exercicios[0];
+    await repos.fichas.salvarBloco(blocos[0], { series: 5, descansoSeg: 120 }, [
+      { id: ex.id, repsMin: 6, repsMax: 8 },
+    ]);
+    let b = (await repos.fichas.buscarBloco(blocos[0]))!.bloco;
+    expect([b.series, b.descansoSeg, b.exercicios[0].repsMin, b.exercicios[0].repsMax]).toEqual([
+      5, 120, 6, 8,
+    ]);
+
+    // Exercício de outro bloco: nada muda.
+    const outro = (await repos.fichas.buscarBloco(blocos[1]))!.bloco.exercicios[0];
+    await expect(
+      repos.fichas.salvarBloco(blocos[0], { series: 2, descansoSeg: 30 }, [
+        { id: outro.id, repsMin: 1, repsMax: 2 },
+      ]),
+    ).rejects.toThrow(/não é deste bloco/);
+    b = (await repos.fichas.buscarBloco(blocos[0]))!.bloco;
+    expect([b.series, b.descansoSeg]).toEqual([5, 120]);
+  });
+});

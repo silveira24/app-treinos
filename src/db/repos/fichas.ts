@@ -2,6 +2,7 @@ import {
   agruparComProximo as agruparGrupos,
   desagrupar,
   inserirDepois,
+  mesmosItens,
   mover,
   type Direcao,
 } from "../../features/fichas/ordem";
@@ -29,9 +30,17 @@ export type FichaBloco = {
 
 export type FichaCompleta = Ficha & { blocos: FichaBloco[] };
 
+/** Ficha na lista da aba Treinar: nº de exercícios de cada bloco, na ordem. */
+export type FichaResumo = Ficha & { tamanhosBlocos: number[] };
+
+/** Um bloco com a posição dele na ficha (para a tela de edição do bloco). */
+export type BlocoDaFicha = { fichaId: number; indice: number; total: number; bloco: FichaBloco };
+
 export type NovoBlocoExercicio = { exercicioId: number; repsMin: number; repsMax: number };
 export type ParametrosBloco = { series: number; descansoSeg: number };
 export type FaixaReps = { repsMin: number; repsMax: number };
+/** Faixa de reps de um exercício do bloco (pelo id da linha do bloco). */
+export type FaixaDoExercicio = FaixaReps & { id: number };
 export type NovoBloco = {
   series: number;
   descansoSeg: number;
@@ -147,9 +156,54 @@ export function fichasRepo(db: Db) {
     }));
   }
 
+  async function atualizarBloco(blocoId: number, p: ParametrosBloco): Promise<void> {
+    const r = await db.run("UPDATE ficha_blocos SET series = ?, descanso_seg = ? WHERE id = ?", [
+      p.series,
+      p.descansoSeg,
+      blocoId,
+    ]);
+    if (r.changes === 0) throw new Error(`Bloco ${blocoId} não encontrado.`);
+  }
+
+  async function atualizarExercicioDoBloco(blocoExercicioId: number, faixa: FaixaReps): Promise<void> {
+    const r = await db.run("UPDATE ficha_bloco_exercicios SET reps_min = ?, reps_max = ? WHERE id = ?", [
+      faixa.repsMin,
+      faixa.repsMax,
+      blocoExercicioId,
+    ]);
+    if (r.changes === 0) throw new Error(`Exercício do bloco ${blocoExercicioId} não encontrado.`);
+  }
+
   return {
     listar(): Promise<Ficha[]> {
       return db.all<Ficha>("SELECT id, nome FROM fichas ORDER BY nome COLLATE NOCASE, id");
+    },
+
+    /** Fichas (ordem alfabética) com o tamanho de cada bloco, para o resumo do cartão. */
+    async listarComResumo(): Promise<FichaResumo[]> {
+      const fichas = await db.all<Ficha>("SELECT id, nome FROM fichas ORDER BY nome COLLATE NOCASE, id");
+      const blocos = await db.all<{ ficha_id: number; n: number }>(
+        `SELECT fb.ficha_id, COUNT(fbe.id) AS n
+           FROM ficha_blocos fb
+           LEFT JOIN ficha_bloco_exercicios fbe ON fbe.ficha_bloco_id = fb.id
+          GROUP BY fb.id
+          ORDER BY fb.ficha_id, fb.ordem, fb.id`,
+      );
+      return fichas.map((f) => ({
+        ...f,
+        tamanhosBlocos: blocos.filter((b) => b.ficha_id === f.id).map((b) => b.n),
+      }));
+    },
+
+    /** Um bloco com a posição dele na ficha, ou `null` se não existir. */
+    async buscarBloco(blocoId: number): Promise<BlocoDaFicha | null> {
+      const b = await db.get<{ ficha_id: number }>("SELECT ficha_id FROM ficha_blocos WHERE id = ?", [
+        blocoId,
+      ]);
+      if (!b) return null;
+      const blocos = await listarBlocos(b.ficha_id);
+      const indice = blocos.findIndex((x) => x.id === blocoId);
+      return { fichaId: b.ficha_id, indice, total: blocos.length, bloco: blocos[indice] };
     },
 
     buscarPorId(id: number): Promise<Ficha | null> {
@@ -213,13 +267,34 @@ export function fichasRepo(db: Db) {
     },
 
     /** Altera séries e descanso do bloco. */
-    async atualizarBloco(blocoId: number, p: ParametrosBloco): Promise<void> {
-      const r = await db.run("UPDATE ficha_blocos SET series = ?, descanso_seg = ? WHERE id = ?", [
-        p.series,
-        p.descansoSeg,
-        blocoId,
-      ]);
-      if (r.changes === 0) throw new Error(`Bloco ${blocoId} não encontrado.`);
+    atualizarBloco,
+
+    /**
+     * Salva de uma vez (numa transação) séries/descanso do bloco e a faixa de
+     * reps dos exercícios dele — o "Salvar" da tela de edição do bloco.
+     */
+    salvarBloco(blocoId: number, p: ParametrosBloco, faixas: FaixaDoExercicio[]): Promise<void> {
+      return db.transaction(async () => {
+        await atualizarBloco(blocoId, p);
+        const ids = await idsExercicios(blocoId);
+        for (const f of faixas) {
+          if (!ids.includes(f.id)) throw new Error(`Exercício ${f.id} não é deste bloco.`);
+          await atualizarExercicioDoBloco(f.id, f);
+        }
+      });
+    },
+
+    /**
+     * Grava a nova ordem dos blocos da ficha (ex.: depois de arrastar na lista).
+     * `idsNaOrdem` precisa ter exatamente os blocos da ficha; a ordem fica 0..n-1.
+     */
+    reordenarBlocos(fichaId: number, idsNaOrdem: number[]): Promise<void> {
+      return db.transaction(async () => {
+        if (!mesmosItens(await idsBlocos(fichaId), idsNaOrdem)) {
+          throw new Error("A nova ordem não corresponde aos blocos da ficha.");
+        }
+        await gravarOrdemBlocos(idsNaOrdem);
+      });
     },
 
     /** Troca o bloco de lugar com o vizinho (-1 = sobe, +1 = desce). */
@@ -246,13 +321,7 @@ export function fichasRepo(db: Db) {
     },
 
     /** Altera a faixa de reps de um exercício do bloco. */
-    async atualizarExercicioDoBloco(blocoExercicioId: number, faixa: FaixaReps): Promise<void> {
-      const r = await db.run(
-        "UPDATE ficha_bloco_exercicios SET reps_min = ?, reps_max = ? WHERE id = ?",
-        [faixa.repsMin, faixa.repsMax, blocoExercicioId],
-      );
-      if (r.changes === 0) throw new Error(`Exercício do bloco ${blocoExercicioId} não encontrado.`);
-    },
+    atualizarExercicioDoBloco,
 
     /** Remove o exercício do bloco. Se era o único, o bloco inteiro é removido. */
     removerExercicioDoBloco(blocoExercicioId: number): Promise<void> {
@@ -276,10 +345,7 @@ export function fichasRepo(db: Db) {
       return db.transaction(async () => {
         const ex = await exercicioDoBlocoOuErro(blocoExercicioId);
         const ids = await idsExercicios(ex.ficha_bloco_id);
-        await gravarExerciciosDoBloco(
-          ex.ficha_bloco_id,
-          mover(ids, ids.indexOf(blocoExercicioId), direcao),
-        );
+        await gravarExerciciosDoBloco(ex.ficha_bloco_id, mover(ids, ids.indexOf(blocoExercicioId), direcao));
       });
     },
 
@@ -293,10 +359,7 @@ export function fichasRepo(db: Db) {
         const ids = await idsBlocos(bloco.ficha_id);
         const proximo = ids[ids.indexOf(blocoId) + 1];
         if (proximo === undefined) throw new Error("Não há bloco seguinte para agrupar.");
-        const [juntos] = agruparGrupos(
-          [await idsExercicios(blocoId), await idsExercicios(proximo)],
-          0,
-        );
+        const [juntos] = agruparGrupos([await idsExercicios(blocoId), await idsExercicios(proximo)], 0);
         await gravarExerciciosDoBloco(blocoId, juntos);
         await apagarBlocoERenumerar(await blocoOuErro(proximo));
       });

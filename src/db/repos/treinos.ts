@@ -1,5 +1,6 @@
+import { mover, type Direcao } from "../../features/fichas/ordem";
 import type { Db } from "../types";
-import type { NovoBloco, NovoBlocoExercicio } from "./fichas";
+import type { FaixaDoExercicio, FaixaReps, NovoBloco, NovoBlocoExercicio, ParametrosBloco } from "./fichas";
 
 /** Datas em epoch ms (`Date.now()`). `fim` nulo = treino em andamento. */
 export type Treino = {
@@ -38,6 +39,9 @@ export type TreinoBloco = {
 };
 
 export type TreinoCompleto = Treino & { blocos: TreinoBloco[] };
+
+/** Um bloco com a posição dele no treino (para a tela de edição do bloco). */
+export type BlocoDoTreino = { treinoId: number; indice: number; total: number; bloco: TreinoBloco };
 
 export type NovaSerie = {
   treinoBlocoExercicioId: number;
@@ -169,9 +173,167 @@ export function treinosRepo(db: Db) {
     return r.lastInsertRowId;
   }
 
+  async function idsBlocos(treinoId: number): Promise<number[]> {
+    const rows = await db.all<{ id: number }>(
+      "SELECT id FROM treino_blocos WHERE treino_id = ? ORDER BY ordem, id",
+      [treinoId],
+    );
+    return rows.map((r) => r.id);
+  }
+
+  async function exercicioDoTreinoOuErro(id: number): Promise<{ treino_bloco_id: number }> {
+    const ex = await db.get<{ treino_bloco_id: number }>(
+      "SELECT treino_bloco_id FROM treino_bloco_exercicios WHERE id = ?",
+      [id],
+    );
+    if (!ex) throw new Error(`Exercício do treino ${id} não encontrado.`);
+    return ex;
+  }
+
+  /**
+   * Altera séries e descanso do bloco. Se as séries diminuírem, os registros das
+   * séries que deixaram de existir são apagados (a tela confirma antes).
+   */
+  async function atualizarBloco(blocoId: number, p: ParametrosBloco): Promise<void> {
+    if (p.series < 1) throw new Error("O bloco precisa de pelo menos 1 série.");
+    await db.transaction(async () => {
+      await treinoBlocoOuErro(blocoId);
+      await db.run("UPDATE treino_blocos SET series = ?, descanso_seg = ? WHERE id = ?", [
+        p.series,
+        p.descansoSeg,
+        blocoId,
+      ]);
+      await db.run(
+        `DELETE FROM series WHERE numero > ? AND treino_bloco_exercicio_id IN
+           (SELECT id FROM treino_bloco_exercicios WHERE treino_bloco_id = ?)`,
+        [p.series, blocoId],
+      );
+    });
+  }
+
+  async function atualizarExercicioDoBloco(id: number, faixa: FaixaReps): Promise<void> {
+    const r = await db.run("UPDATE treino_bloco_exercicios SET reps_min = ?, reps_max = ? WHERE id = ?", [
+      faixa.repsMin,
+      faixa.repsMax,
+      id,
+    ]);
+    if (r.changes === 0) throw new Error(`Exercício do treino ${id} não encontrado.`);
+  }
+
+  async function buscarCompleto(id: number): Promise<TreinoCompleto | null> {
+    const treino = await buscarPorId(id);
+    if (!treino) return null;
+    const blocos = await db.all<{ id: number; ordem: number; series: number; descanso_seg: number }>(
+      "SELECT id, ordem, series, descanso_seg FROM treino_blocos WHERE treino_id = ? ORDER BY ordem, id",
+      [id],
+    );
+    const exs = await db.all<{
+      id: number;
+      treino_bloco_id: number;
+      exercicio_id: number;
+      exercicio_nome: string;
+      ordem: number;
+      reps_min: number;
+      reps_max: number;
+    }>(
+      `SELECT tbe.id, tbe.treino_bloco_id, tbe.exercicio_id, e.nome AS exercicio_nome,
+              tbe.ordem, tbe.reps_min, tbe.reps_max
+         FROM treino_bloco_exercicios tbe
+         JOIN treino_blocos tb ON tb.id = tbe.treino_bloco_id
+         JOIN exercicios e ON e.id = tbe.exercicio_id
+        WHERE tb.treino_id = ?
+        ORDER BY tbe.ordem, tbe.id`,
+      [id],
+    );
+    const series = await db.all<SerieRow>(
+      `SELECT s.id, s.treino_bloco_exercicio_id, s.numero, s.reps, s.carga_kg, s.feita_em
+         FROM series s
+         JOIN treino_bloco_exercicios tbe ON tbe.id = s.treino_bloco_exercicio_id
+         JOIN treino_blocos tb ON tb.id = tbe.treino_bloco_id
+        WHERE tb.treino_id = ?
+        ORDER BY s.numero`,
+      [id],
+    );
+    return {
+      ...treino,
+      blocos: blocos.map((b) => ({
+        id: b.id,
+        ordem: b.ordem,
+        series: b.series,
+        descansoSeg: b.descanso_seg,
+        exercicios: exs
+          .filter((e) => e.treino_bloco_id === b.id)
+          .map((e) => ({
+            id: e.id,
+            exercicioId: e.exercicio_id,
+            exercicioNome: e.exercicio_nome,
+            ordem: e.ordem,
+            repsMin: e.reps_min,
+            repsMax: e.reps_max,
+            series: series.filter((s) => s.treino_bloco_exercicio_id === e.id).map(toSerie),
+          })),
+      })),
+    };
+  }
+
   return {
     buscarPorId,
     buscarEmAndamento,
+    buscarCompleto,
+
+    /** Um bloco do treino com a posição dele, ou `null` se não existir. */
+    async buscarBloco(blocoId: number): Promise<BlocoDoTreino | null> {
+      const b = await db.get<{ treino_id: number }>("SELECT treino_id FROM treino_blocos WHERE id = ?", [
+        blocoId,
+      ]);
+      if (!b) return null;
+      const t = await buscarCompleto(b.treino_id);
+      if (!t) return null;
+      const indice = t.blocos.findIndex((x) => x.id === blocoId);
+      return { treinoId: t.id, indice, total: t.blocos.length, bloco: t.blocos[indice] };
+    },
+
+    atualizarBloco,
+
+    /** Altera a faixa de reps de um exercício do treino (a ficha não muda). */
+    atualizarExercicioDoBloco,
+
+    /**
+     * Salva de uma vez (numa transação) séries/descanso do bloco e a faixa de
+     * reps dos exercícios — o "Salvar" da tela de edição do bloco do treino.
+     */
+    salvarBloco(blocoId: number, p: ParametrosBloco, faixas: FaixaDoExercicio[]): Promise<void> {
+      return db.transaction(async () => {
+        await atualizarBloco(blocoId, p);
+        const ids = await renumerarExercicios(blocoId);
+        for (const f of faixas) {
+          if (!ids.includes(f.id)) throw new Error(`Exercício ${f.id} não é deste bloco.`);
+          await atualizarExercicioDoBloco(f.id, f);
+        }
+      });
+    },
+
+    /** Troca o bloco de lugar com o vizinho no treino (-1 = sobe, +1 = desce). */
+    moverBloco(blocoId: number, direcao: Direcao): Promise<void> {
+      return db.transaction(async () => {
+        const bloco = await treinoBlocoOuErro(blocoId);
+        const ids = await idsBlocos(bloco.treino_id);
+        for (const [i, id] of mover(ids, ids.indexOf(blocoId), direcao).entries()) {
+          await db.run("UPDATE treino_blocos SET ordem = ? WHERE id = ?", [i, id]);
+        }
+      });
+    },
+
+    /** Troca o exercício de lugar com o vizinho dentro do bloco do treino. */
+    moverExercicioNoBloco(id: number, direcao: Direcao): Promise<void> {
+      return db.transaction(async () => {
+        const ex = await exercicioDoTreinoOuErro(id);
+        const ids = await renumerarExercicios(ex.treino_bloco_id);
+        for (const [i, x] of mover(ids, ids.indexOf(id), direcao).entries()) {
+          await db.run("UPDATE treino_bloco_exercicios SET ordem = ? WHERE id = ?", [i, x]);
+        }
+      });
+    },
 
     // ---- alterar o treino do dia (não mexe na ficha de origem) ----
 
@@ -219,11 +381,7 @@ export function treinosRepo(db: Db) {
      */
     removerExercicioDoBloco(treinoBlocoExercicioId: number): Promise<void> {
       return db.transaction(async () => {
-        const ex = await db.get<{ treino_bloco_id: number }>(
-          "SELECT treino_bloco_id FROM treino_bloco_exercicios WHERE id = ?",
-          [treinoBlocoExercicioId],
-        );
-        if (!ex) throw new Error(`Exercício do treino ${treinoBlocoExercicioId} não encontrado.`);
+        const ex = await exercicioDoTreinoOuErro(treinoBlocoExercicioId);
         const bloco = await treinoBlocoOuErro(ex.treino_bloco_id);
         const ids = await renumerarExercicios(bloco.id);
         if (ids.length === 1) {
@@ -301,62 +459,6 @@ export function treinosRepo(db: Db) {
         const id = await inserirTreino(null, nome, agora);
         return (await buscarPorId(id))!;
       });
-    },
-
-    async buscarCompleto(id: number): Promise<TreinoCompleto | null> {
-      const treino = await buscarPorId(id);
-      if (!treino) return null;
-      const blocos = await db.all<{ id: number; ordem: number; series: number; descanso_seg: number }>(
-        "SELECT id, ordem, series, descanso_seg FROM treino_blocos WHERE treino_id = ? ORDER BY ordem, id",
-        [id],
-      );
-      const exs = await db.all<{
-        id: number;
-        treino_bloco_id: number;
-        exercicio_id: number;
-        exercicio_nome: string;
-        ordem: number;
-        reps_min: number;
-        reps_max: number;
-      }>(
-        `SELECT tbe.id, tbe.treino_bloco_id, tbe.exercicio_id, e.nome AS exercicio_nome,
-                tbe.ordem, tbe.reps_min, tbe.reps_max
-           FROM treino_bloco_exercicios tbe
-           JOIN treino_blocos tb ON tb.id = tbe.treino_bloco_id
-           JOIN exercicios e ON e.id = tbe.exercicio_id
-          WHERE tb.treino_id = ?
-          ORDER BY tbe.ordem, tbe.id`,
-        [id],
-      );
-      const series = await db.all<SerieRow>(
-        `SELECT s.id, s.treino_bloco_exercicio_id, s.numero, s.reps, s.carga_kg, s.feita_em
-           FROM series s
-           JOIN treino_bloco_exercicios tbe ON tbe.id = s.treino_bloco_exercicio_id
-           JOIN treino_blocos tb ON tb.id = tbe.treino_bloco_id
-          WHERE tb.treino_id = ?
-          ORDER BY s.numero`,
-        [id],
-      );
-      return {
-        ...treino,
-        blocos: blocos.map((b) => ({
-          id: b.id,
-          ordem: b.ordem,
-          series: b.series,
-          descansoSeg: b.descanso_seg,
-          exercicios: exs
-            .filter((e) => e.treino_bloco_id === b.id)
-            .map((e) => ({
-              id: e.id,
-              exercicioId: e.exercicio_id,
-              exercicioNome: e.exercicio_nome,
-              ordem: e.ordem,
-              repsMin: e.reps_min,
-              repsMax: e.reps_max,
-              series: series.filter((s) => s.treino_bloco_exercicio_id === e.id).map(toSerie),
-            })),
-        })),
-      };
     },
 
     /**

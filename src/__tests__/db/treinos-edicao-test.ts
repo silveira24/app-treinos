@@ -199,3 +199,75 @@ describe("treinosRepo — alterar o treino do dia", () => {
     expect((await repos.treinos.buscarPorId(treino.id))!.fim).toBe(5000);
   });
 });
+
+describe("treinosRepo — edição do bloco do treino (revisão de UX)", () => {
+  it("buscarBloco devolve o bloco com posição, total e séries feitas", async () => {
+    const { treino } = await montarTreino();
+    const t = (await repos.treinos.buscarCompleto(treino.id))!;
+    const r = await repos.treinos.buscarBloco(t.blocos[1].id);
+    expect(r).toMatchObject({ treinoId: treino.id, indice: 1, total: 2 });
+    expect(r!.bloco.exercicios.map((e) => e.exercicioNome)).toEqual(["Rosca", "Tríceps"]);
+    expect(await repos.treinos.buscarBloco(999)).toBeNull();
+  });
+
+  it("atualizarBloco muda séries/descanso e apaga registros de séries que deixam de existir", async () => {
+    const { ficha, treino } = await montarTreino();
+    const fichaAntes = await estruturaFicha(ficha.id);
+    const bloco = (await repos.treinos.buscarCompleto(treino.id))!.blocos[0];
+    const ex = bloco.exercicios[0].id;
+    for (const numero of [1, 2, 3]) {
+      await repos.treinos.registrarSerie({ treinoBlocoExercicioId: ex, numero, reps: 10, cargaKg: 20 });
+    }
+    await repos.treinos.atualizarBloco(bloco.id, { series: 2, descansoSeg: 45 });
+    const depois = (await repos.treinos.buscarCompleto(treino.id))!.blocos[0];
+    expect([depois.series, depois.descansoSeg]).toEqual([2, 45]);
+    expect(depois.exercicios[0].series.map((s) => s.numero)).toEqual([1, 2]);
+    await expect(repos.treinos.atualizarBloco(bloco.id, { series: 0, descansoSeg: 45 })).rejects.toThrow();
+    expect(await estruturaFicha(ficha.id)).toEqual(fichaAntes);
+  });
+
+  it("salvarBloco grava séries, descanso e reps juntos; erro desfaz tudo", async () => {
+    const { treino } = await montarTreino();
+    const [b1, b2] = (await repos.treinos.buscarCompleto(treino.id))!.blocos;
+    await repos.treinos.salvarBloco(b2.id, { series: 4, descansoSeg: 30 }, [
+      { id: b2.exercicios[0].id, repsMin: 6, repsMax: 8 },
+      { id: b2.exercicios[1].id, repsMin: 15, repsMax: 20 },
+    ]);
+    let b = (await repos.treinos.buscarBloco(b2.id))!.bloco;
+    expect([b.series, b.descansoSeg]).toEqual([4, 30]);
+    expect(b.exercicios.map((e) => [e.repsMin, e.repsMax])).toEqual([
+      [6, 8],
+      [15, 20],
+    ]);
+    await expect(
+      repos.treinos.salvarBloco(b2.id, { series: 1, descansoSeg: 0 }, [
+        { id: b1.exercicios[0].id, repsMin: 1, repsMax: 1 },
+      ]),
+    ).rejects.toThrow(/não é deste bloco/);
+    b = (await repos.treinos.buscarBloco(b2.id))!.bloco;
+    expect([b.series, b.descansoSeg]).toEqual([4, 30]);
+  });
+
+  it("atualizarExercicioDoBloco muda só o treino", async () => {
+    const { ficha, treino } = await montarTreino();
+    const ex = (await repos.treinos.buscarCompleto(treino.id))!.blocos[0].exercicios[0];
+    await repos.treinos.atualizarExercicioDoBloco(ex.id, { repsMin: 3, repsMax: 5 });
+    const depois = (await repos.treinos.buscarCompleto(treino.id))!.blocos[0].exercicios[0];
+    expect([depois.repsMin, depois.repsMax]).toEqual([3, 5]);
+    expect((await repos.fichas.listarBlocos(ficha.id))[0].exercicios[0].repsMin).toBe(8);
+    await expect(repos.treinos.atualizarExercicioDoBloco(999, { repsMin: 1, repsMax: 2 })).rejects.toThrow();
+  });
+
+  it("moverBloco e moverExercicioNoBloco trocam com o vizinho e mantêm a ordem contígua", async () => {
+    const { treino } = await montarTreino();
+    const [b1, b2] = (await repos.treinos.buscarCompleto(treino.id))!.blocos;
+    await repos.treinos.moverBloco(b2.id, -1);
+    await repos.treinos.moverExercicioNoBloco(b2.exercicios[1].id, -1);
+    expect(await estrutura(treino.id)).toEqual([
+      { ordem: 0, series: 3, exercicios: ["0:Tríceps", "1:Rosca"] },
+      { ordem: 1, series: 4, exercicios: ["0:Supino"] },
+    ]);
+    await expect(repos.treinos.moverBloco(b1.id, 1)).rejects.toThrow(RangeError);
+    await expect(repos.treinos.moverExercicioNoBloco(b2.exercicios[1].id, -1)).rejects.toThrow(RangeError);
+  });
+});

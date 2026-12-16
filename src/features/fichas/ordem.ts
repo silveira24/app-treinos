@@ -74,3 +74,10 @@ export function tipoBloco(quantidadeExercicios: number): string | null {
   if (quantidadeExercicios === 3) return "Tri-set";
   return "Composto";
 }
+
+/** Se as duas listas têm os mesmos itens (sem repetição), em qualquer ordem. */
+export function mesmosItens<T>(a: readonly T[], b: readonly T[]): boolean {
+  if (a.length !== b.length) return false;
+  const conjunto = new Set(a);
+  return conjunto.size === a.length && new Set(b).size === b.length && b.every((x) => conjunto.has(x));
+}
