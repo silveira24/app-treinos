@@ -127,7 +127,7 @@ Teste manual no celular: pendente (usuário).
 **Implementado:** aba Treinar lista fichas (criar/renomear com modal de nome, apagar com confirmação; "Iniciar treino" desabilitado até a Fase 5); edição em `src/app/ficha/[id].tsx` com componentes em `src/features/fichas/` (blocos, seletor de exercícios com busca e seleção múltipla, séries/descanso/reps validados ao sair do campo, agrupar/separar, subir/descer, remover); novas operações transacionais no repo `fichas` mantendo `ordem` contígua; lógica pura em `ordem.ts`/`validacao.ts`/`busca.ts` com testes.
 Teste manual no celular: pendente (usuário).
 
-### Fase 5 — Treino em andamento (núcleo do app)
+### Fase 5 — Treino em andamento (núcleo do app) ✅
 - Iniciar treino a partir de uma ficha (copia a estrutura) ou vazio
 - Tela do treino: blocos em ordem; em compostos, a ordem de execução alterna entre os exercícios
 - Cada série mostra a faixa de reps alvo e a última carga usada; reps/carga já pré-preenchidos com a referência
@@ -141,6 +141,9 @@ Teste manual no celular: pendente (usuário).
 
 **Pronto quando:** dá para fazer um treino completo, fechar o app no meio e retomar sem perder nada — validado pelos roteiros do Maestro e no celular.
 **Aprende:** estado complexo de tela, transações no banco, ciclo de vida do app, testes de ponta a ponta.
+
+**Implementado:** aba Treinar com "Iniciar treino" (copia a ficha), "+ Treino vazio" (nome), cartão "Treino em andamento — Continuar" e alerta de continuar em vez de iniciar outro; ao abrir o app com treino em andamento, vai direto para `/treino` (uma vez por abertura, `RetomadaProvider`). Tela `src/app/treino.tsx` → `src/features/treino/TelaTreino.tsx`: resumo fixo (próxima série, progresso), séries na ordem de execução (composto alterna A1 → B1 → A2), destaque da próxima, alvo e última carga, reps/carga pré-preenchidos, −/+ (carga em passos de 0,5; campo com teclado decimal e vírgula), marcar/desmarcar salva/apaga na hora; alterar o treino do dia (bloco, exercício, série) com novos métodos transacionais no repo `treinos`; finalizar/descartar com confirmação. Lógica pura em `execucao.ts`/`referencia.ts`/`carga.ts`. `Botao` movido para `src/components/`; corrigida a lista do seletor de exercícios que sumia com o teclado aberto no Android. E2E: roteiros Maestro em `.maestro/` (iniciar, composto, finalizar, fechar e retomar) rodados por `npm run e2e` (`scripts/e2e.sh`: sobe emulador headless e Metro se preciso, `adb reverse`, Maestro no Expo Go, prints em `e2e-artifacts/prints/`, derruba o que subiu; `E2E_KEEP=1` mantém no ar; aceita um roteiro como argumento).
+Teste manual no celular: pendente (usuário).
 
 ### Fase 6 — Timer de descanso
 - Ao marcar uma série, inicia contagem com o descanso do bloco (num composto, só ao fim da rodada)
