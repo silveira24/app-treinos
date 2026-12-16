@@ -7,6 +7,8 @@ import type { TreinoBloco, TreinoBlocoExercicio, UltimaCarga } from "@/db";
 import { tipoBloco } from "@/features/fichas/ordem";
 import { useAppTheme } from "@/theme";
 
+import { textoDescanso, textoSeries } from "@/features/blocos/formato";
+
 import { formatarCarga } from "./carga";
 import { chaveSerie, letraExercicio, ordemDoBloco, rotuloSerie, type PassoExecucao } from "./execucao";
 import { LinhaSerie, type Rascunho } from "./LinhaSerie";
@@ -19,11 +21,8 @@ export type AcoesBlocoTreino = {
   digitarCarga: (e: TreinoBlocoExercicio, numero: number, texto: string) => void;
   confirmarCarga: (e: TreinoBlocoExercicio, numero: number) => void;
   alternarSerie: (e: TreinoBlocoExercicio, numero: number) => void;
-  adicionarSerie: (bloco: TreinoBloco) => void;
-  removerSerie: (bloco: TreinoBloco) => void;
-  adicionarExercicio: (bloco: TreinoBloco) => void;
-  removerExercicio: (e: TreinoBlocoExercicio) => void;
-  removerBloco: (bloco: TreinoBloco) => void;
+  /** Abre a tela de edição do bloco (séries, descanso, reps, compostos). */
+  editarBloco: (bloco: TreinoBloco) => void;
 };
 
 type Props = {
@@ -70,33 +69,26 @@ export function BlocoTreino({ bloco, indice, proxima, ultimas, ocupado, acoes, a
           {tipo ? ` · ${tipo}` : ""}
         </ThemedText>
         <Botao
-          label="Remover"
+          label="Editar"
           pequeno
-          variante="perigo"
-          testID={`remover-bloco-${n}`}
-          accessibilityLabel={`Remover bloco ${n} do treino`}
-          onPress={() => acoes.removerBloco(bloco)}
+          testID={`editar-bloco-${n}`}
+          accessibilityLabel={`Editar bloco ${n} do treino`}
+          onPress={() => acoes.editarBloco(bloco)}
         />
       </View>
+      <ThemedText variant="caption" muted testID={`series-bloco-${n}`}>
+        {textoSeries(bloco.series)} · {textoDescanso(bloco.descansoSeg)}
+      </ThemedText>
 
       {bloco.exercicios.map((e, i) => (
-        <View key={e.id} style={[styles.linha, { gap: spacing.xs }]}>
-          <View style={styles.flex}>
-            <ThemedText>
-              {composto ? `${letraExercicio(i)}. ` : ""}
-              {e.exercicioNome}
-            </ThemedText>
-            <ThemedText variant="caption" muted testID={`ultima-b${n}-${letraExercicio(i)}`}>
-              Alvo {formatarFaixa(e.repsMin, e.repsMax)} reps · {textoUltima(ultimas.get(e.exercicioId))}
-            </ThemedText>
-          </View>
-          <Botao
-            label="✕"
-            pequeno
-            variante="perigo"
-            accessibilityLabel={`Remover ${e.exercicioNome} do treino`}
-            onPress={() => acoes.removerExercicio(e)}
-          />
+        <View key={e.id}>
+          <ThemedText>
+            {composto ? `${letraExercicio(i)}. ` : ""}
+            {e.exercicioNome}
+          </ThemedText>
+          <ThemedText variant="caption" muted testID={`ultima-b${n}-${letraExercicio(i)}`}>
+            Alvo {formatarFaixa(e.repsMin, e.repsMax)} reps · {textoUltima(ultimas.get(e.exercicioId))}
+          </ThemedText>
         </View>
       ))}
 
@@ -127,34 +119,6 @@ export function BlocoTreino({ bloco, indice, proxima, ultimas, ocupado, acoes, a
           />
         );
       })}
-
-      <View style={[styles.linha, { gap: spacing.sm, flexWrap: "wrap" }]}>
-        <ThemedText variant="caption" muted testID={`series-bloco-${n}`}>
-          {bloco.series} {bloco.series === 1 ? "série" : "séries"}
-        </ThemedText>
-        <Botao
-          label="− Série"
-          pequeno
-          testID={`remover-serie-${n}`}
-          accessibilityLabel={`Remover série do bloco ${n}`}
-          disabled={bloco.series <= 1}
-          onPress={() => acoes.removerSerie(bloco)}
-        />
-        <Botao
-          label="+ Série"
-          pequeno
-          testID={`adicionar-serie-${n}`}
-          accessibilityLabel={`Adicionar série ao bloco ${n}`}
-          onPress={() => acoes.adicionarSerie(bloco)}
-        />
-        <Botao
-          label="+ Exercício"
-          pequeno
-          testID={`adicionar-exercicio-${n}`}
-          accessibilityLabel={`Adicionar exercício ao bloco ${n}`}
-          onPress={() => acoes.adicionarExercicio(bloco)}
-        />
-      </View>
     </View>
   );
 }

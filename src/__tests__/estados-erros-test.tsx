@@ -74,7 +74,7 @@ describe("estados vazios das telas", () => {
   it("ficha sem blocos explica como adicionar", async () => {
     const f = await repos.fichas.criar("Vazia");
     await renderRouter(APP_DIR, { initialUrl: `/ficha/${f.id}` });
-    expect(await screen.findByTestId("ficha-vazia")).toHaveTextContent(/Adicionar bloco/);
+    expect(await screen.findByTestId("ficha-vazia")).toHaveTextContent(/Adicionar exercício/);
   });
 
   it("treino sem blocos explica como adicionar", async () => {
@@ -110,9 +110,9 @@ describe("estados vazios das telas", () => {
 
 describe("erros do banco", () => {
   it("falha ao apagar ficha mostra alerta amigável e mantém a ficha", async () => {
-    await repos.fichas.criar("Treino A");
-    await renderRouter(APP_DIR);
-    await fireEvent.press(await screen.findByLabelText("Apagar Treino A"));
+    const f = await repos.fichas.criar("Treino A");
+    await renderRouter(APP_DIR, { initialUrl: `/ficha/${f.id}` });
+    await fireEvent.press(await screen.findByRole("button", { name: "Apagar ficha" }));
     expect(alerta.mock.calls.at(-1)[0]).toBe("Apagar ficha?");
 
     falharSql("run", /DELETE FROM fichas/);
@@ -124,7 +124,7 @@ describe("erros do banco", () => {
       "Não deu certo",
       "Não foi possível concluir a ação. Tente de novo.",
     );
-    expect(await screen.findByText("Treino A")).toBeOnTheScreen();
+    expect(await screen.findByTestId("tela-ficha")).toBeOnTheScreen();
     expect((await repos.fichas.listar()).map((f) => f.nome)).toEqual(["Treino A"]);
   });
 

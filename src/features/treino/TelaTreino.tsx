@@ -22,8 +22,7 @@ import {
   type TreinoCompleto,
   type UltimaCarga,
 } from "@/db";
-import { SeletorExercicios } from "@/features/fichas/SeletorExercicios";
-import { PADRAO_BLOCO } from "@/features/fichas/validacao";
+import { abrirEdicaoBloco, abrirSeletor } from "@/features/blocos/navegacao";
 import { confirmarDestrutivo } from "@/lib/confirmar";
 import { tentar } from "@/lib/erros";
 import { useCarga } from "@/lib/useCarga";
@@ -38,19 +37,9 @@ import { iniciaDescanso } from "./timer";
 import { TimerDescanso } from "./TimerDescanso";
 import { useTimer } from "./TimerProvider";
 
-/** Onde os exercícios escolhidos no seletor vão parar. */
-type Destino = { tipo: "novoBloco" } | { tipo: "bloco"; blocoId: number } | null;
-
-const novoExercicio = (exercicioId: number) => ({
-  exercicioId,
-  repsMin: PADRAO_BLOCO.repsMin,
-  repsMax: PADRAO_BLOCO.repsMax,
-});
-
-/** Volta para a aba Treinar (de onde a tela do treino é aberta). */
+/** Volta para a aba Treinar (fechando também o detalhe da ficha, se o treino foi aberto por ele). */
 function voltar() {
-  if (router.canGoBack()) router.back();
-  else router.replace("/");
+  router.dismissTo("/");
 }
 
 /** Conjunto das séries já registradas no treino (chaves `chaveSerie`). */
@@ -64,8 +53,9 @@ function seriesFeitas(t: TreinoCompleto): Set<string> {
 
 /**
  * Tela do treino em andamento: blocos em ordem, séries na ordem de execução
- * (alternando num composto), marcar/desmarcar série (salva na hora), alterar o
- * treino do dia, finalizar e descartar. Marcar série dispara o timer de
+ * (alternando num composto), marcar/desmarcar série (salva na hora), finalizar
+ * e descartar. Alterar o treino do dia: "Editar" em cada bloco e "+ Adicionar
+ * exercício" abrem as telas de blocos (a ficha não muda). Marcar série dispara o timer de
  * descanso (num composto, só ao fim da rodada); a tela fica ligada enquanto aberta.
  */
 export function TelaTreino() {
@@ -74,7 +64,6 @@ export function TelaTreino() {
   const timer = useTimer();
   const { colors, spacing } = useAppTheme();
   const [rascunhos, setRascunhos] = useState<Record<string, Rascunho>>({});
-  const [destino, setDestino] = useState<Destino>(null);
   const [ocupado, setOcupado] = useState(false);
   // A última carga vem de treinos finalizados: não muda durante o treino, então guardamos.
   const cacheUltimas = useRef(new Map<number, UltimaCarga | null>());
@@ -240,54 +229,8 @@ export function TelaTreino() {
         });
       });
     },
-    adicionarSerie: (b) => executar(() => treinos.adicionarSerie(b.id)),
-    removerSerie: (b) => {
-      const perde = b.exercicios.some((e) => e.series.some((s) => s.numero === b.series));
-      const remover = () => executar(() => treinos.removerSerie(b.id));
-      if (!perde) return void remover();
-      confirmarDestrutivo(
-        "Remover série?",
-        "A última série já foi registrada e o registro será apagado. Remover mesmo assim?",
-        remover,
-        "Remover",
-      );
-    },
-    adicionarExercicio: (b) => setDestino({ tipo: "bloco", blocoId: b.id }),
-    removerExercicio: (e) => {
-      const remover = () => executar(() => treinos.removerExercicioDoBloco(e.id));
-      if (e.series.length === 0) return void remover();
-      confirmarDestrutivo(
-        "Remover exercício?",
-        `Remover ${e.exercicioNome} e as séries registradas dele? A ficha não muda.`,
-        remover,
-        "Remover",
-      );
-    },
-    removerBloco: (b) =>
-      confirmarDestrutivo(
-        "Remover bloco?",
-        "Remover este bloco do treino de hoje? As séries registradas nele serão apagadas. A ficha não muda.",
-        () => executar(() => treinos.removerBloco(b.id)),
-        "Remover",
-      ),
+    editarBloco: (b) => abrirEdicaoBloco("treino", b.id),
   };
-
-  async function adicionarEscolhidos(ids: number[]) {
-    const d = destino;
-    setDestino(null);
-    if (!d) return;
-    await executar(async () => {
-      if (d.tipo === "novoBloco") {
-        await treinos.adicionarBloco(t.id, {
-          series: PADRAO_BLOCO.series,
-          descansoSeg: PADRAO_BLOCO.descansoSeg,
-          exercicios: ids.map(novoExercicio),
-        });
-      } else {
-        for (const id of ids) await treinos.adicionarExercicioAoBloco(d.blocoId, novoExercicio(id));
-      }
-    });
-  }
 
   function confirmarFinalizar() {
     const pendentes = prog.total - prog.feitas;
@@ -365,7 +308,7 @@ export function TelaTreino() {
               <EstadoVazio
                 testID="treino-sem-blocos"
                 titulo="Treino sem exercícios"
-                mensagem="Adicione o primeiro bloco com “+ Adicionar bloco” logo abaixo."
+                mensagem="Adicione o primeiro exercício com “+ Adicionar exercício” logo abaixo."
               />
             )}
             {t.blocos.map((b: TreinoBloco, i) => (
@@ -382,9 +325,9 @@ export function TelaTreino() {
             ))}
 
             <Botao
-              testID="adicionar-bloco"
-              label="+ Adicionar bloco"
-              onPress={() => setDestino({ tipo: "novoBloco" })}
+              testID="adicionar-exercicio"
+              label="+ Adicionar exercício"
+              onPress={() => abrirSeletor({ contexto: "treino", donoId: t.id })}
             />
             <Botao
               testID="finalizar-treino"
@@ -403,13 +346,6 @@ export function TelaTreino() {
           </View>
         </ScrollView>
       </View>
-      {destino && (
-        <SeletorExercicios
-          titulo={destino.tipo === "novoBloco" ? "Novo bloco" : "Adicionar ao bloco"}
-          onCancelar={() => setDestino(null)}
-          onConfirmar={adicionarEscolhidos}
-        />
-      )}
     </>
   );
 }

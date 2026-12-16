@@ -137,9 +137,11 @@ describe("timer de descanso na tela do treino", () => {
     await screen.findByTestId("timer");
 
     // Abre e fecha o seletor de exercícios.
-    await fireEvent.press(screen.getByTestId("adicionar-bloco"));
+    await fireEvent.press(screen.getByTestId("adicionar-exercicio"));
+    await screen.findByLabelText("Buscar exercício");
     await passar(10_000);
-    await fireEvent.press(await screen.findByRole("button", { name: "Cancelar" }));
+    await testRouter.back();
+    await screen.findByTestId("tela-treino");
     expect(tempo()).toHaveTextContent("01:20");
 
     // Sai da tela do treino (aba Treinar), espera 30 s e volta.

@@ -1,8 +1,8 @@
 import { useLocalSearchParams } from "expo-router";
 
-import { EditorFicha } from "@/features/fichas/EditorFicha";
+import { DetalheFicha } from "@/features/fichas/DetalheFicha";
 
-export default function EditarFichaScreen() {
+export default function FichaScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return <EditorFicha fichaId={Number(id)} />;
+  return <DetalheFicha fichaId={Number(id)} />;
 }
